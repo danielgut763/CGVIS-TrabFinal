@@ -9,8 +9,12 @@ glm::vec3 g_LampP0(0.0f);
 glm::vec3 g_LampP1(0.0f);
 glm::vec3 g_Lamp2Pos(0.0f);
 int       g_BezierInstance = -1;
-int       g_ButtonInstance = -1;
 int       g_DoorInstance   = -1;
+
+glm::vec3 g_BezierP[4] = { glm::vec3(0.0f), glm::vec3(0.0f),
+                           glm::vec3(0.0f), glm::vec3(0.0f) };
+
+std::vector<ButtonSpec> g_Buttons;
 
 Material MakeMaterial(int texture_id, int uv_mode, float uv_scale,
                       float ks, float shininess,
@@ -98,13 +102,35 @@ static Instance Box(const glm::vec3& center, const glm::vec3& size,
     return i;
 }
 
-void BuildScene(std::vector<Instance>& out)
+// Placa de um botao no piso, mais a entrada correspondente em g_Buttons.
+// "clearance" e a altura livre acima dela (0 = ceu aberto; na fase 2, a face
+// de baixo do plato).
+static void AddButton(std::vector<Instance>& out, const glm::vec3& center,
+                      float min_height, float clearance)
 {
-    out.clear();
-    g_BezierInstance = -1;
-    g_ButtonInstance = -1;
-    g_DoorInstance   = -1;
+    ButtonSpec spec;
+    spec.center     = glm::vec3(center.x, 0.0f, center.z);
+    spec.size       = Puzzle::BUTTON_SIZE;
+    spec.min_height = min_height;
+    spec.clearance  = clearance;
 
+    // Placa fina, NAO solida: quem decide se ha algo em cima e level.cpp, por
+    // sobreposicao de AABBs. Solida, ela viraria um degrau de 5 cm que travaria
+    // o jogador ao caminhar.
+    Instance plate = Box(glm::vec3(center.x, Puzzle::BUTTON_UP_H*0.5f, center.z),
+                         glm::vec3(spec.size, Puzzle::BUTTON_UP_H, spec.size),
+                         MakeMaterial(0, UV_OBJ, 1.0f, 0.25f, 36.0f, PATTERN_BUTTON_IDLE),
+                         false);
+
+    spec.instance = (int)out.size();
+    out.push_back(plate);
+    g_Buttons.push_back(spec);
+}
+
+// Casca da sala, igual nas duas fases: piso, teto, as quatro paredes (a de +X
+// dividida para abrir o vao da saida), a porta e o corredor externo.
+static void BuildShell(std::vector<Instance>& out)
+{
     const float HX = Room::HALF_X;
     const float HZ = Room::HALF_Z;
     const float H  = Room::HEIGHT;
@@ -126,10 +152,6 @@ void BuildScene(std::vector<Instance>& out)
     Material wall_mat    = MakeMaterial(0, UV_WORLD, 1.0f, 0.04f, 20.0f, PATTERN_WALL);
     Material floor_mat   = MakeMaterial(0, UV_WORLD, 1.0f, 0.06f, 28.0f, PATTERN_FLOOR);
     Material ceiling_mat = MakeMaterial(0, UV_WORLD, 1.0f, 0.02f, 12.0f, PATTERN_CEILING);
-
-    // Luminaria: material emissivo. Nao recebe iluminacao nem sombra, e e o
-    // unico objeto que o jogador le como "a fonte de luz".
-    Material lamp_mat    = MakeMaterial(0, UV_OBJ, 1.0f, 0.0f, 1.0f, PATTERN_TEXTURE, 1.9f);
 
     // --- piso e teto ---
     out.push_back(Box(glm::vec3(0.0f, -T*0.5f,     0.0f), glm::vec3(OUT_X, T, OUT_Z), floor_mat,   true));
@@ -194,6 +216,25 @@ void BuildScene(std::vector<Instance>& out)
         out.push_back(Box(glm::vec3(HX + T*0.5f, H*0.5f,  side_cz),
                           glm::vec3(T, H, side_w), wall_mat, true));
     }
+}
+
+// As duas luminarias da sala. A posicao delas muda de fase para fase, para
+// iluminar o que cada puzzle pede: na fase 1, a faixa fica no centro e o
+// pendente na quina oposta a saida; na fase 2, a faixa corre deslocada para o
+// lado da saida (clareia o plato e o botao embaixo dele) e o pendente desce
+// sobre o botao distante, que de outro modo ficaria no escuro.
+//
+// Quem le estas posicoes e o shader (luz 1 pontual, luz 2 spotlight) e os dois
+// cube maps de sombra, em main.cpp.
+static void BuildLamps(std::vector<Instance>& out, int phase)
+{
+    const float HX = Room::HALF_X;
+    const float HZ = Room::HALF_Z;
+    const float H  = Room::HEIGHT;
+
+    // Luminaria: material emissivo. Nao recebe iluminacao nem sombra, e e o
+    // unico objeto que o jogador le como "a fonte de luz".
+    Material lamp_mat = MakeMaterial(0, UV_OBJ, 1.0f, 0.0f, 1.0f, PATTERN_TEXTURE, 1.9f);
 
     // -----------------------------------------------------------------------
     // Luminarias embutidas no teto.
@@ -211,12 +252,18 @@ void BuildScene(std::vector<Instance>& out)
         const float strip_len = 2.0f*HX * 0.62f * 0.10f; // 10% do comprimento original
         const float strip_wid = 1.10f * 0.10f;
 
-        out.push_back(Box(glm::vec3(0.0f, lamp_y, 0.0f),
+        // Na fase 2 a faixa sai do centro e vai para o lado da saida: com o
+        // plato e o botao embaixo dele a 5,4 m em X, a atenuacao da luz 1
+        // (1/(1 + 0,10 d + 0,025 d^2)) deixaria aquele canto com menos de 30%
+        // da intensidade se ela ficasse no meio da sala.
+        const float lamp_x = (phase == Phase::TWO) ? 2.5f : 0.0f;
+
+        out.push_back(Box(glm::vec3(lamp_x, lamp_y, 0.0f),
                           glm::vec3(strip_len, 0.10f, strip_wid),
                           lamp_mat, false));
 
-        g_LampP0 = glm::vec3(-strip_len*0.5f, lamp_y - 0.05f, 0.0f);
-        g_LampP1 = glm::vec3( strip_len*0.5f, lamp_y - 0.05f, 0.0f);
+        g_LampP0 = glm::vec3(lamp_x - strip_len*0.5f, lamp_y - 0.05f, 0.0f);
+        g_LampP1 = glm::vec3(lamp_x + strip_len*0.5f, lamp_y - 0.05f, 0.0f);
     }
 
     // -----------------------------------------------------------------------
@@ -226,7 +273,11 @@ void BuildScene(std::vector<Instance>& out)
         const float cone_d = 2.0f*HX * 0.62f * 0.10f;
         const float cone_h = cone_d * 0.60f;
 
-        glm::vec3 cone_pos(-HX + 1.1f, H - 0.55f, -HZ + 1.1f);
+        // Fase 1: quina oposta a porta. Fase 2: sobre o botao distante, para
+        // que o cone de 45 graus caia exatamente sobre a placa.
+        glm::vec3 cone_pos = (phase == Phase::TWO)
+                           ? glm::vec3(-4.2f, H - 0.55f, 1.6f)
+                           : glm::vec3(-HX + 1.1f, H - 0.55f, -HZ + 1.1f);
 
         Instance cone;
         cone.mesh         = "the_cone";
@@ -242,7 +293,11 @@ void BuildScene(std::vector<Instance>& out)
         // A luz sai da boca do cone, na base dele.
         g_Lamp2Pos = cone_pos - glm::vec3(0.0f, cone_h*0.5f + 0.03f, 0.0f);
     }
+}
 
+// Objetos e botao da FASE 1.
+static void BuildPhaseOne(std::vector<Instance>& out)
+{
     // -----------------------------------------------------------------------
     // Objetos da fase (M5 - Assets e luz):
     //   - TextureImage0: red_brick_diff_1k.jpg
@@ -423,15 +478,168 @@ void BuildScene(std::vector<Instance>& out)
         out.push_back(ball);
     }
 
-    // 7) Botao do puzzle (M6): placa fina no piso, a frente da saida. Nao e
-    //    solida, para nao virar um degrau que trave a caminhada; quem decide
-    //    se ha algo em cima e level.cpp, por teste de sobreposicao de AABBs.
+    // 7) Botao do puzzle (M6), na LATERAL ESQUERDA da sala (-Z, olhando da
+    //    posicao inicial para a saida) e no lado oposto a ela em X. Antes
+    //    ficava a 1,5 m da saida, e o mesmo objeto que abria a porta servia de
+    //    escada; agora apertar o botao e subir sao duas tarefas em pontos
+    //    distantes da sala, cada uma com o seu objeto.
+    AddButton(out, glm::vec3(-3.2f, 0.0f, -3.4f), Puzzle::MIN_ACTIVATE_HEIGHT, 0.0f);
+
+    // Curva de Bezier da esfera decorativa: "S" tridimensional na metade
+    // superior da sala, longe das paredes e do vao da saida.
+    g_BezierP[0] = glm::vec3(-4.2f, 2.6f, -3.2f);
+    g_BezierP[1] = glm::vec3( 1.5f, 3.6f, -1.6f);
+    g_BezierP[2] = glm::vec3(-1.5f, 2.0f,  1.6f);
+    g_BezierP[3] = glm::vec3( 4.2f, 3.0f,  3.2f);
+}
+
+// ---------------------------------------------------------------------------
+// FASE 2 (M9). Mesma casca de sala, com tres mudancas:
+//
+//   1. Um PLATO preso na parede +X, logo abaixo do vao da saida, no terco da
+//      altura da parede (1,40 m). Ele e o degrau final para a saida e, de
+//      quebra, o teto do primeiro botao.
+//   2. DOIS botoes, e a porta so abre com os dois ativos ao mesmo tempo:
+//      - botao A, embaixo do plato: o objeto precisa ter 1,00 m ou mais para
+//        ativar e caber nos 1,28 m livres embaixo dele. Encaixar o objeto
+//        nessa folga de 28 cm e a graca da fase: com a perspectiva forcada, o
+//        tamanho vem da distancia de onde o jogador solta;
+//      - botao B, no lado oposto da sala (-X), como o da fase 1.
+//   3. Menos objetos: dois peoes, um dado e o coelho flutuando na curva de
+//      Bezier no lugar da esfera. Sao tres pegaveis para tres tarefas (botao
+//      A, botao B e o degrau para subir no plato), entao cada um tem o seu
+//      lugar, em vez de sobrarem dez como na fase 1.
+// ---------------------------------------------------------------------------
+static void BuildPhaseTwo(std::vector<Instance>& out)
+{
+    // --- plato em balanco na parede da saida ---
     {
-        Instance button = Box(glm::vec3(Puzzle::BUTTON_X, Puzzle::BUTTON_UP_H*0.5f, Puzzle::BUTTON_Z),
-                              glm::vec3(Puzzle::BUTTON_SIZE, Puzzle::BUTTON_UP_H, Puzzle::BUTTON_SIZE),
-                              MakeMaterial(0, UV_OBJ, 1.0f, 0.25f, 36.0f, PATTERN_BUTTON_IDLE),
-                              false);
-        g_ButtonInstance = (int)out.size();
-        out.push_back(button);
+        const float cx = 0.5f * (Platform::X_NEAR + Platform::X_FAR);
+        const float cy = Platform::TOP - Platform::THICKNESS*0.5f;
+
+        // Textura de tijolo (TextureImage0) com UV_WORLD: o texel fica
+        // quadrado e do mesmo tamanho do das paredes, entao a prateleira le
+        // como parte da alvenaria e nao como uma caixa solta.
+        Instance slab = Box(glm::vec3(cx, cy, 0.0f),
+                            glm::vec3(Platform::DEPTH, Platform::THICKNESS, Platform::WIDTH),
+                            MakeMaterial(0, UV_WORLD, 1.0f, 0.10f, 22.0f,
+                                         PATTERN_TEXTURE, 0.0f, SHADING_PHONG),
+                            true);
+
+        // PROJETA sombra, ao contrario do resto da casca da sala. A casca nao
+        // projeta porque teto e paredes sozinhos escureceriam o interior
+        // inteiro (ver scene.h); o plato e outra coisa: e um movel dentro da
+        // sala, e uma prateleira sem sombra embaixo flutua, nao pesa.
+        //
+        // Com a luz 1 em x = 2,5 e o plato comecando em x = 4,8 a 1,40 m de
+        // altura, a sombra da borda chega ao piso em x = 6,0, ou seja, cobre
+        // toda a faixa embaixo dele, inclusive o botao A. A placa continua
+        // legivel porque o ambiente hemisferico NAO e cortado por sombra: o
+        // verde do botao ativo cai de rgb(114, 217, 130) para
+        // rgb(67, 129, 78), escuro mas inconfundivel. A espessura de 12 cm e
+        // bem maior que o bias do mapa de sombra (no maximo 6 cm), entao a
+        // laje nao vaza luz.
+        slab.casts_shadow = true;
+        out.push_back(slab);
     }
+
+    // --- objetos pegaveis: dois peoes e um dado ---
+    {
+        // Peoes: um com Blinn-Phong por fragmento e outro com Gouraud por
+        // vertice, mantendo a comparacao entre os dois modelos de
+        // interpolacao sobre a mesma geometria curva (M5).
+        const float pawn_h = 0.60f;
+        Instance pawn;
+        pawn.mesh         = "the_pawn";
+        pawn.pos          = glm::vec3(2.0f, pawn_h*0.5f, -2.6f);
+        pawn.yaw          = 0.30f;
+        pawn.scale        = glm::vec3(pawn_h);
+        pawn.mat          = MakeMaterial(4, UV_OBJ, 1.0f, 0.35f, 48.0f,
+                                         PATTERN_TEXTURE, 0.0f, SHADING_PHONG);
+        pawn.solid        = true;
+        pawn.grabbable    = true;
+        pawn.casts_shadow = true;
+        pawn.shape        = SHAPE_PAWN;
+        out.push_back(pawn);
+
+        Instance pawn_gouraud = pawn;
+        pawn_gouraud.pos   = glm::vec3(-0.8f, 0.52f*0.5f, 2.4f);
+        pawn_gouraud.scale = glm::vec3(0.52f);
+        pawn_gouraud.yaw   = -0.45f;
+        pawn_gouraud.mat   = MakeMaterial(4, UV_OBJ, 1.0f, 0.35f, 48.0f,
+                                          PATTERN_TEXTURE, 0.0f, SHADING_GOURAUD);
+        out.push_back(pawn_gouraud);
+
+        // Dado: a peca em forma de caixa, que serve de degrau para o plato.
+        const float die_s = 0.36f;
+        Instance die;
+        die.mesh         = "the_die";
+        die.pos          = glm::vec3(0.6f, die_s*0.5f, -0.8f);
+        die.yaw          = 0.22f;
+        die.scale        = glm::vec3(die_s);
+        die.mat          = MakeMaterial(2, UV_OBJ, 1.0f, 0.30f, 44.0f,
+                                        PATTERN_TEXTURE, 0.0f, SHADING_PHONG);
+        die.solid        = true;
+        die.grabbable    = true;
+        die.casts_shadow = true;
+        die.shape        = SHAPE_BOX;
+        out.push_back(die);
+    }
+
+    // --- coelho flutuando na curva de Bezier, no lugar da esfera ---
+    {
+        const float bunny_s = 0.22f;
+        Instance bunny;
+        bunny.mesh         = "the_bunny";
+        bunny.pos          = glm::vec3(0.0f, 2.6f, 0.0f); // BezierInit reposiciona
+        bunny.yaw          = 0.0f;
+        bunny.scale        = glm::vec3(bunny_s);
+        bunny.mat          = MakeMaterial(1, UV_PLANAR_XY, 1.0f, 0.18f, 24.0f,
+                                          PATTERN_TEXTURE, 0.0f, SHADING_GOURAUD);
+        bunny.solid        = false;
+        bunny.grabbable    = false;
+        bunny.casts_shadow = true;
+        g_BezierInstance = (int)out.size();
+        out.push_back(bunny);
+    }
+
+    // Curva do coelho: passa pelo meio da sala, acima da area de caminhada,
+    // sem atravessar o plato (x >= 4,8 e y em [1,28; 1,40]) nem o vao da
+    // saida (x >= 6,0 e y >= 2,2).
+    g_BezierP[0] = glm::vec3(-4.0f, 2.4f,  2.8f);
+    g_BezierP[1] = glm::vec3( 0.2f, 3.5f,  1.0f);
+    g_BezierP[2] = glm::vec3( 1.0f, 2.1f, -2.2f);
+    g_BezierP[3] = glm::vec3( 3.8f, 3.0f, -3.0f);
+
+    // --- botao A: embaixo do plato, com a folga dele como teto ---
+    AddButton(out, glm::vec3(0.5f*(Platform::X_NEAR + Platform::X_FAR), 0.0f, 0.0f),
+              Puzzle::MIN_ACTIVATE_HEIGHT, Platform::UNDER);
+
+    // --- botao B: lado oposto da sala, sob o pendente em cone ---
+    AddButton(out, glm::vec3(-4.2f, 0.0f, 1.6f), Puzzle::MIN_ACTIVATE_HEIGHT, 0.0f);
+}
+
+glm::vec3 ScenePlayerSpawn(int phase)
+{
+    // Fase 1: perto da parede -X, olhando para +X (as caixas e o vao da
+    // saida). Fase 2: mesma parede, deslocado em -Z para nao nascer em cima do
+    // botao B, que fica em (-4,2; 1,6).
+    if (phase == Phase::TWO)
+        return glm::vec3(-4.6f, 0.0f, -2.6f);
+
+    return glm::vec3(-4.6f, 0.0f, 0.0f);
+}
+
+void BuildScene(std::vector<Instance>& out, int phase)
+{
+    out.clear();
+    g_Buttons.clear();
+    g_BezierInstance = -1;
+    g_DoorInstance   = -1;
+
+    BuildShell(out);
+    BuildLamps(out, phase);
+
+    if (phase == Phase::TWO) BuildPhaseTwo(out);
+    else                     BuildPhaseOne(out);
 }

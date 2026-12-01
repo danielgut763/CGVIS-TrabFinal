@@ -462,3 +462,92 @@ no ar desce unida; objeto deslizando para na parede (z = -4,500); puzzle
 completo continua resolvível; raio×esfera confere com o valor analítico.
 
 **O que foi aproveitado:** <preencher após revisão>
+
+
+### 2026-11-20 — M8: tombar sobre a aresta, rolar (bola e peão), passo fixo da física e colisão por varredura
+
+**Commit:** `bfe6e78`
+
+**Arquivos gerados/alterados por IA:** `src/rigid.h`, `src/rigid.cpp`,
+`src/tip.h`, `src/tip.cpp`, `src/roll.h`, `src/roll.cpp`, `src/physics.h`,
+`src/physics.cpp`, `src/scene.h`, `src/scene.cpp`, `src/grab.h`,
+`src/grab.cpp`, `src/level.cpp`, `src/collisions.h`, `src/collisions.cpp`,
+`src/main.cpp`, `src/shader_fragment.glsl`, `CMakeLists.txt`,
+`Makefile.macOS`, `test/*`, `tools/check.sh`, `PROMPTS.md`
+
+**Prompt:**
+
+```
+Qual o plano para implementar uma mecânica de roll ao invés de deslizar?
+E para aprimorar a colisão
+```
+
+```
+Isso é funcionalidade extra. Vamos tentar implementar
+Depois, caso dê errado, altero apenas o readme. Por hora, vamos implementar essas mecânicas, não preenche nada dos MDs, só depois que eu testar.
+Faz um plano temp de execução e implementa. Objetos que rolam são os que tem rolam na vida real (bola, peão etc), os dados, cubos não rolam (só se cairem de quina, eles tombam para o lado)
+/goal implementa essas funções
+```
+
+```
+antes de continuar, para cada tarefa, cria um agente para implementar em paralelo, conversem e testem cada etapa entre si
+```
+
+```
+Tentar novamente
+```
+
+(o último prompt foi enviado depois de a sessão parar por limite de uso; os
+agentes foram retomados do ponto em que estavam)
+
+**Ferramenta:** Claude (Anthropic), com cinco agentes em paralelo, cada um em
+uma cópia própria do projeto e com arquivos exclusivos, coordenados por um
+quadro compartilhado de mensagens.
+
+**Resumo do que foi gerado:**
+
+- Orientação completa dos objetos pegáveis (`rigid.cpp`): a Model matrix
+  passou a ser `T * Ry(yaw) * tilt * S`. Rotação em torno de eixo qualquer
+  (Rodrigues) escrita à mão, ortonormalização (Gram-Schmidt), rotação em
+  torno do centro e em torno de uma reta (a aresta de apoio), poses estáveis
+  por forma (caixa: uma das 24 orientações do cubo; peão: em pé ou deitado;
+  bola: qualquer) e caixa de colisão por forma (AABB pelos 8 cantos para
+  caixas, centro ± raio para a bola, cilindro exato para o peão).
+- Tombar (`tip.cpp`): quando o centro de massa passa da borda do apoio, o
+  objeto gira em torno da aresta como corpo rígido
+  (`I_pivô · α = m g · braço`, com Steiner para a inércia), solta da aresta
+  quando a face de baixo se separa (`ω² h ≥ g cos θ`, 51 a 57 graus), gira no
+  ar com a velocidade angular que tinha e assenta numa face estável. Se o
+  giro bateria numa parede, outro objeto ou o jogador, o objeto fica escorado
+  até o obstáculo sair.
+- Rolar (`roll.cpp`): só a bola e o peão deitado rolam, sem deslizar
+  (ângulo = distância / raio). O peão deitado descreve um arco de cone,
+  porque a base é mais larga que a cabeça (raio do arco de ~0,64 m, derivado
+  por semelhança de triângulos a partir de `pawn.obj`). Atrito de rolamento,
+  quique na parede com perda e conservação do momento angular no pouso.
+- `physics.cpp` reescrito como máquina de estados por objeto (REST, FALL,
+  TIP, SETTLE, ROLL) com sono, despenetração lateral e movimento vertical
+  para cima também varrido. As constantes `ENABLE_TIPPING` e
+  `ENABLE_ROLLING` em `physics.h` desligam as duas mecânicas e voltam ao
+  deslizamento do M7.
+- Passo fixo da física de 1/240 s com acumulador em `main.cpp`, para o
+  resultado não depender do FPS; a colisão por eixo varre todo o intervalo
+  percorrido (nada atravessa parede ou porta nem a 20 m/s) e passou a tratar
+  caixa que já começa levemente interpenetrando.
+- Bola pegável nova na cena; ao soltar, o objeto herda a velocidade da mão
+  (média exponencial, limitada a 2 m/s); estado de movimento do objeto
+  mostrado no HUD da câmera look-at.
+- Testes sem janela em `test/` (`t_a1`, `t_a2`, `t_a3`, `t_b1`, `t_m8` e a
+  regressão do M7 em `t_base`), rodados por `tools/check.sh`.
+
+**Validação:** todos os testes passaram na integração final: `t_a1` 605 ok,
+`t_a3` 164 ok, `t_a2` com 96 de 96 casos de tombo sem NaN e penetração máxima
+de 0,1 mm, `t_b1` sem atravessar parede a 20 m/s, `t_m8` com 0 cenários
+falhando com as mecânicas ligadas e desligadas (desligadas, os números são
+os do M7). O caso do cubo de 0,36 m com o centro 3,6 cm fora da borda do dado
+de 1,5 m tomba, solta aos ~52 graus e assenta numa face no chão em ~1,4 s; com
+o centro 3,6 cm dentro, fica. Resultado idêntico a 30, 60 e 144 FPS. O
+`main.cpp` só foi checado por compilação: não havia janela OpenGL no ambiente
+da IA, então o comportamento visual não foi visto por ela.
+
+**O que foi aproveitado:** <preencher após revisão>

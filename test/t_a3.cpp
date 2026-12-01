@@ -110,7 +110,7 @@ static Instance Obj(const char* mesh, int shape, float s, glm::vec3 p)
 static void NewScene(bool walls, float hx = 3.0f, float hz = 3.0f)
 {
     g_Instances.clear();
-    g_DoorInstance = -1; g_ButtonInstance = -1; g_BezierInstance = -1;
+    g_DoorInstance = -1; g_Buttons.clear(); g_BezierInstance = -1;
     g_Instances.push_back(SBox(glm::vec3(0, -0.1f, 0), glm::vec3(40, 0.2f, 40)));
     if (walls)
     {

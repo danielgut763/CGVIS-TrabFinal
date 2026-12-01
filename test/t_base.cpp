@@ -44,9 +44,12 @@ int main(){
   step(300,none,0); printf("6 desliza contra parede: z_min=%.3f (parede em -4.500) y=%.3f\n",g_Instances[r].pos.z-0.18f,g_Instances[r].pos.y);
   // 7) puzzle completo ainda resolve
   LevelRestart(L); PlayerInit(P,glm::vec3(2.3f,0,0)); d0=firstMesh("the_die"); r=firstMesh("the_rubik");
-  put(firstMesh("the_cube")>=0?[&]{for(size_t i=0;i<g_Instances.size();++i) if(g_Instances[i].mesh=="the_cube"&&g_Instances[i].grabbable) return (int)i; return -1;}():-1, glm::vec3(-5,0.18f,-3), 0.36f); put(d0, glm::vec3(4.5f,3,0),1.5f); put(r, glm::vec3(3.25f,2.5f,0),0.85f); step(400,none,0);
+  // M9: o botao foi para a lateral esquerda (-3.2, -3.4), longe da saida, entao
+  // o bloco de alvenaria aumentado fica nele e a escada (dado + cubo magico) vai
+  // para o lado da saida.
+  put(firstMesh("the_cube")>=0?[&]{for(size_t i=0;i<g_Instances.size();++i) if(g_Instances[i].mesh=="the_cube"&&g_Instances[i].grabbable) return (int)i; return -1;}():-1, glm::vec3(-3.2f,0.6f,-3.4f), 1.2f); put(d0, glm::vec3(5.2f,0.75f,0),1.5f); put(r, glm::vec3(3.9f,0.425f,0),0.85f); step(400,none,0);
   PlayerInput ju={0,0,0,0,1}; int phase=0; float levels[2]={0.85f,1.5f};
-  for(int k=0;k<3000 && !L.won;++k){ PlayerInput in=none; if(phase<2){ if(P.on_ground&&P.pos.y>levels[phase]-0.01f) phase++; if(phase<2){ if(P.on_ground) in=ju; else if(P.pos.y>levels[phase]+0.02f) in=fw; } } if(phase==2){ in=(P.pos.x>4.95f&&P.on_ground)?fj:fw; } step(1,in,0); }
+  for(int k=0;k<4000 && !L.won;++k){ PlayerInput in=none; if(phase<2){ if(P.on_ground&&P.pos.y>levels[phase]-0.01f) phase++; if(phase<2){ if(P.on_ground) in=ju; else if(P.pos.y>levels[phase]+0.02f) in=fw; } } if(phase==2){ in=(P.pos.x>4.95f&&P.on_ground)?fj:fw; } step(1,in,0); }
   printf("7 puzzle: porta=%.2f venceu=%d fase=%d P=(%.2f,%.2f,%.2f) chao=%d | rubik=(%.2f,%.2f,%.2f) dado=(%.2f,%.2f,%.2f)\n",L.door_offset,L.won,phase,P.pos.x,P.pos.y,P.pos.z,P.on_ground,g_Instances[r].pos.x,g_Instances[r].pos.y,g_Instances[r].pos.z,g_Instances[d0].pos.x,g_Instances[d0].pos.y,g_Instances[d0].pos.z);
   // 8) raio x esfera
   float tt; bool h=RaySphere(glm::vec3(0,0,0),glm::vec3(1,0,0),glm::vec3(5,0.5f,0),1.0f,&tt); printf("8 raio-esfera: hit=%d t=%.3f (esperado %.3f); ", h,tt,5-std::sqrt(0.75f));

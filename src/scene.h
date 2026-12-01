@@ -169,9 +169,33 @@ extern std::vector<Instance> g_Instances;
 // de Bezier cubica (definido em BuildScene).
 extern int g_BezierInstance;
 
-// Indices em g_Instances das pecas do puzzle (M6), definidos em BuildScene.
-extern int g_ButtonInstance;   // botao no piso
-extern int g_DoorInstance;     // porta que fecha a saida elevada
+// Indice em g_Instances da porta que fecha a saida elevada (M6).
+extern int g_DoorInstance;
+
+// Pontos de controle da curva de Bezier cubica percorrida pelo objeto
+// decorativo flutuante. Mudam de uma fase para a outra, entao ficam aqui,
+// junto da cena, e BezierInit (bezier.cpp) os le.
+extern glm::vec3 g_BezierP[4];
+
+// ---------------------------------------------------------------------------
+// Botao do puzzle. A fase 1 tem um; a fase 2 (M9) tem dois, e a porta so abre
+// com os dois ativos ao mesmo tempo.
+// ---------------------------------------------------------------------------
+struct ButtonSpec
+{
+    glm::vec3 center;     // centro da placa; y e ignorado (a placa nasce no piso)
+    float     size;       // lado da placa, em metros
+    float     min_height; // altura minima do objeto em cima para ativar
+    // Altura livre acima da placa: 0 quando nao ha nada em cima dela, e a
+    // altura da face de baixo do plato quando ele cobre o botao (fase 2). Com
+    // o plato, o objeto precisa ser alto o bastante para ativar e baixo o
+    // bastante para caber embaixo dele: e esse encaixe que faz o puzzle.
+    float     clearance;
+    int       instance;   // indice da placa em g_Instances
+};
+
+// Botoes da fase atual, preenchidos por BuildScene.
+extern std::vector<ButtonSpec> g_Buttons;
 
 // Extremos da luminaria curta no centro do teto, definidos em BuildScene. A
 // luz 1 e uma fonte PONTUAL no ponto medio entre eles; e essa posicao que o
@@ -202,6 +226,39 @@ namespace Room
 }
 
 // ---------------------------------------------------------------------------
+// Fases. A casca da sala e a mesma nas duas; o que muda sao o plato, os
+// botoes, os objetos, as luminarias e a curva de Bezier (ver BuildScene).
+// ---------------------------------------------------------------------------
+namespace Phase
+{
+    const int ONE   = 0; // um botao, varios objetos, esfera flutuante
+    const int TWO   = 1; // plato com botao embaixo + botao distante, coelho flutuante
+    const int COUNT = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Plato da fase 2 (M9): prateleira presa na parede +X logo abaixo do vao da
+// saida, em balanco, sem pes ("uma mesa fixa apenas na parede"). Serve de
+// degrau para alcancar a saida e, ao mesmo tempo, de teto para o botao que
+// fica embaixo dele.
+// ---------------------------------------------------------------------------
+namespace Platform
+{
+    const float TOP       = Room::HEIGHT / 3.0f; // 1,40 m: um terco da parede
+    const float THICKNESS = 0.12f;
+    const float UNDER     = TOP - THICKNESS;     // 1,28 m livres embaixo
+    const float DEPTH     = 1.20f;               // quanto avanca para dentro da sala
+    const float WIDTH     = 2.20f;               // extensao em Z, maior que o vao
+
+    // A face +X encosta em x = HALF_X, a mesma da parede. As duas faces
+    // coincidem, mas apontam para lados OPOSTOS: a da parede e visivel de
+    // dentro da sala e a do plato e descartada pelo backface culling, entao
+    // nao ha z-fighting (o mesmo arranjo do patamar externo da saida).
+    const float X_FAR     = Room::HALF_X;
+    const float X_NEAR    = Room::HALF_X - DEPTH;
+}
+
+// ---------------------------------------------------------------------------
 // Pecas do puzzle da fase (M6), em metros.
 //
 // A ideia, como descrita nas limitacoes do SPEC.md: um objeto grande sobre o
@@ -210,11 +267,10 @@ namespace Room
 // ---------------------------------------------------------------------------
 namespace Puzzle
 {
-    // Botao no piso, a frente da saida. Nao e solido: e uma placa fina que
-    // afunda quando algo esta em cima, sem virar um degrau que travaria o
-    // jogador ao caminhar.
-    const float BUTTON_X      = 4.5f;
-    const float BUTTON_Z      = 0.0f;
+    // Botao no piso. Nao e solido: e uma placa fina que afunda quando algo
+    // esta em cima, sem virar um degrau que travaria o jogador ao caminhar.
+    // A POSICAO de cada botao e definida por fase, em BuildScene (g_Buttons);
+    // aqui ficam so as medidas da placa, iguais em todos eles.
     const float BUTTON_SIZE   = 1.0f;   // lado da placa
     const float BUTTON_UP_H   = 0.05f;  // altura solto
     const float BUTTON_DOWN_H = 0.008f; // altura apertado
@@ -242,7 +298,12 @@ namespace Puzzle
 void SceneWorldBounds(glm::vec3* out_min, glm::vec3* out_max);
 
 // Preenche a lista com piso, teto, as quatro paredes (a de +X dividida em
-// tres pedacos para deixar o vao da saida) e os objetos da fase.
-void BuildScene(std::vector<Instance>& out);
+// tres pedacos para deixar o vao da saida) e os objetos da fase pedida
+// (Phase::ONE ou Phase::TWO). Define tambem g_DoorInstance, g_Buttons,
+// g_BezierInstance, g_BezierP e a posicao das duas luminarias.
+void BuildScene(std::vector<Instance>& out, int phase = Phase::ONE);
+
+// Onde os pes do jogador nascem em cada fase.
+glm::vec3 ScenePlayerSpawn(int phase);
 
 #endif // SCENE_H

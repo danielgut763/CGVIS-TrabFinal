@@ -685,16 +685,18 @@ static void ScenarioH()
     SanityReset();
     PlayerInit(P, glm::vec3(2.3f, 0.0f, 0.0f));
     int brick = FindMesh("the_cube"), d0 = FindMesh("the_die"), r = FindMesh("the_rubik");
-    Put(brick, glm::vec3(-5.0f, 0.18f, -3.0f), 0.36f);
-    Put(d0, glm::vec3(4.5f, 3.0f, 0.0f), 1.5f);
-    Put(r, glm::vec3(3.25f, 2.5f, 0.0f), 0.85f);
+    // M9: o botao da fase 1 foi para a lateral esquerda, longe da saida. O
+    // bloco aumentado abre a porta de la; a escada fica do lado da saida.
+    Put(brick, glm::vec3(-3.2f, 0.6f, -3.4f), 1.2f);
+    Put(d0, glm::vec3(5.2f, 0.75f, 0.0f), 1.5f);
+    Put(r, glm::vec3(3.9f, 0.425f, 0.0f), 0.85f);
     const float dt = 1.0f/120.0f;
     for (int k = 0; k < 400; ++k) Frame(dt, true, NONE);
 
     PlayerInput fw = {1,0,0,0,0}, fj = {1,0,0,0,1}, ju = {0,0,0,0,1};
     int phase = 0;
     float levels[2] = {0.85f, 1.5f};
-    for (int k = 0; k < 3000 && !L.won; ++k)
+    for (int k = 0; k < 4000 && !L.won; ++k)
     {
         PlayerInput in = NONE;
         if (phase < 2)

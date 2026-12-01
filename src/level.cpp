@@ -19,28 +19,45 @@ static bool InstanceAABB(const Instance& inst, int idx, AABB* out)
     return true;
 }
 
-void LevelInit(LevelState& L)
+void LevelInit(LevelState& L, int phase, float carried)
 {
     L.initial = g_Instances;
+    L.phase   = phase;
 
     L.door_closed_pos = glm::vec3(0.0f);
     if (g_DoorInstance >= 0 && g_DoorInstance < (int)g_Instances.size())
         L.door_closed_pos = g_Instances[g_DoorInstance].pos;
 
-    L.door_offset    = 0.0f;
-    L.button_press   = 0.0f;
-    L.button_pressed = false;
-    L.button_active  = false;
-    L.won            = false;
-    L.elapsed        = 0.0f;
-    L.win_time       = 0.0f;
+    L.door_offset = 0.0f;
+
+    // Um estado por botao da fase, na ordem de g_Buttons.
+    ButtonState zero;
+    zero.press   = 0.0f;
+    zero.pressed = false;
+    zero.active  = false;
+    L.buttons.assign(g_Buttons.size(), zero);
+
+    L.all_active = false;
+    L.won        = false;
+    L.elapsed    = 0.0f;
+    L.win_time   = 0.0f;
+    L.carried    = carried;
+    L.game_won   = false;
 }
 
 void LevelRestart(LevelState& L)
 {
     std::vector<Instance> initial = L.initial;
+    int   phase   = L.phase;
+    float carried = L.carried;
+
     g_Instances = initial;
-    LevelInit(L);
+    LevelInit(L, phase, carried);
+}
+
+float LevelTotalTime(const LevelState& L)
+{
+    return L.carried + (L.won ? L.win_time : L.elapsed);
 }
 
 bool LevelPlayerAtExit(const AABB& player_box)
@@ -76,67 +93,90 @@ void LevelUpdate(LevelState& L, int held_instance, const AABB& player_box, float
     }
 
     // -----------------------------------------------------------------------
-    // 2) Botao: sobreposicao entre a AABB de cada objeto e um volume fino
-    //    logo acima da placa.
+    // 2) Botoes: sobreposicao entre a AABB de cada objeto e um volume fino
+    //    logo acima de cada placa. A porta so abre com TODOS ativos.
     // -----------------------------------------------------------------------
-    AABB zone;
-    zone.min = glm::vec3(Puzzle::BUTTON_X - 0.5f*Puzzle::BUTTON_SIZE,
-                         -0.02f,
-                         Puzzle::BUTTON_Z - 0.5f*Puzzle::BUTTON_SIZE);
-    zone.max = glm::vec3(Puzzle::BUTTON_X + 0.5f*Puzzle::BUTTON_SIZE,
-                         Puzzle::BUTTON_UP_H + 0.03f,
-                         Puzzle::BUTTON_Z + 0.5f*Puzzle::BUTTON_SIZE);
-
-    L.button_pressed = false;
-    L.button_active  = false;
-
-    for (size_t i = 0; i < g_Instances.size(); ++i)
+    if (L.buttons.size() != g_Buttons.size())
     {
-        const Instance& inst = g_Instances[i];
-        if (!inst.grabbable || (int)i == held_instance)
-            continue;
-
-        AABB box;
-        if (!InstanceAABB(inst, (int)i, &box) || !AABBOverlap(box, zone))
-            continue;
-
-        L.button_pressed = true;
-
-        // "Peso" do objeto: a altura dele. Como a escala e uniforme, a altura
-        // cresce junto com o volume, e so um objeto aumentado pela mecanica
-        // passa do limite.
-        if (box.max.y - box.min.y >= Puzzle::MIN_ACTIVATE_HEIGHT)
-            L.button_active = true;
+        ButtonState zero;
+        zero.press   = 0.0f;
+        zero.pressed = false;
+        zero.active  = false;
+        L.buttons.resize(g_Buttons.size(), zero);
     }
 
-    // O jogador afunda o botao, mas e leve demais para abrir a porta.
-    if (AABBOverlap(player_box, zone))
-        L.button_pressed = true;
+    L.all_active = !g_Buttons.empty();
 
-    // Animacao da placa descendo e subindo, por dt.
+    for (size_t k = 0; k < g_Buttons.size(); ++k)
     {
-        float target = L.button_pressed ? 1.0f : 0.0f;
-        float step   = 8.0f * dt;
-        if (L.button_press < target) L.button_press = std::min(target, L.button_press + step);
-        else                         L.button_press = std::max(target, L.button_press - step);
-    }
+        const ButtonSpec& spec = g_Buttons[k];
+        ButtonState&      st   = L.buttons[k];
 
-    if (g_ButtonInstance >= 0 && g_ButtonInstance < (int)g_Instances.size())
-    {
-        Instance& b = g_Instances[g_ButtonInstance];
-        float h = Puzzle::BUTTON_UP_H
-                + (Puzzle::BUTTON_DOWN_H - Puzzle::BUTTON_UP_H) * L.button_press;
+        AABB zone;
+        zone.min = glm::vec3(spec.center.x - 0.5f*spec.size,
+                             -0.02f,
+                             spec.center.z - 0.5f*spec.size);
+        zone.max = glm::vec3(spec.center.x + 0.5f*spec.size,
+                             Puzzle::BUTTON_UP_H + 0.03f,
+                             spec.center.z + 0.5f*spec.size);
 
-        b.scale.y = h;
-        b.pos.y   = 0.5f * h;
+        st.pressed = false;
+        st.active  = false;
 
-        if (L.button_active)       b.mat.pattern = PATTERN_BUTTON_ACTIVE;
-        else if (L.button_pressed) b.mat.pattern = PATTERN_BUTTON_LIGHT;
-        else                       b.mat.pattern = PATTERN_BUTTON_IDLE;
+        for (size_t i = 0; i < g_Instances.size(); ++i)
+        {
+            const Instance& inst = g_Instances[i];
+            if (!inst.grabbable || (int)i == held_instance)
+                continue;
+
+            AABB box;
+            if (!InstanceAABB(inst, (int)i, &box) || !AABBOverlap(box, zone))
+                continue;
+
+            st.pressed = true;
+
+            // "Peso" do objeto: a altura dele. Como a escala e uniforme, a
+            // altura cresce junto com o volume, e so um objeto aumentado pela
+            // mecanica passa do limite. Onde ha plato (spec.clearance > 0), a
+            // propria colisao com ele ja limita a altura por cima: o objeto
+            // tem de caber na folga, e por isso o encaixe e tao apertado.
+            if (box.max.y - box.min.y >= spec.min_height)
+                st.active = true;
+        }
+
+        // O jogador afunda a placa, mas e leve demais para abrir a porta.
+        if (AABBOverlap(player_box, zone))
+            st.pressed = true;
+
+        if (!st.active)
+            L.all_active = false;
+
+        // Animacao da placa descendo e subindo, por dt.
+        {
+            float target = st.pressed ? 1.0f : 0.0f;
+            float step   = 8.0f * dt;
+            if (st.press < target) st.press = std::min(target, st.press + step);
+            else                   st.press = std::max(target, st.press - step);
+        }
+
+        if (spec.instance >= 0 && spec.instance < (int)g_Instances.size())
+        {
+            Instance& b = g_Instances[spec.instance];
+            float h = Puzzle::BUTTON_UP_H
+                    + (Puzzle::BUTTON_DOWN_H - Puzzle::BUTTON_UP_H) * st.press;
+
+            b.scale.y = h;
+            b.pos.y   = 0.5f * h;
+
+            if (st.active)       b.mat.pattern = PATTERN_BUTTON_ACTIVE;
+            else if (st.pressed) b.mat.pattern = PATTERN_BUTTON_LIGHT;
+            else                 b.mat.pattern = PATTERN_BUTTON_IDLE;
+        }
     }
 
     // -----------------------------------------------------------------------
-    // 3) Porta: desce enquanto o botao esta ativo e sobe quando ele e solto.
+    // 3) Porta: desce enquanto os botoes estao ativos e sobe quando um deles
+    //    e solto.
     //    Antes de subir, testa se a nova posicao encostaria no jogador ou em
     //    algum objeto: se sim, ela espera, para nunca prender nada dentro.
     // -----------------------------------------------------------------------
@@ -144,7 +184,7 @@ void LevelUpdate(LevelState& L, int held_instance, const AABB& player_box, float
     {
         Instance& door = g_Instances[g_DoorInstance];
 
-        float target = L.button_active ? Puzzle::DOOR_TRAVEL : 0.0f;
+        float target = L.all_active ? Puzzle::DOOR_TRAVEL : 0.0f;
         float step   = Puzzle::DOOR_SPEED * dt;
 
         if (L.door_offset < target)
@@ -197,5 +237,10 @@ void LevelUpdate(LevelState& L, int held_instance, const AABB& player_box, float
     {
         L.won      = true;
         L.win_time = L.elapsed;
+
+        // Na ultima fase, vencer encerra o jogo; quem troca de fase e main.cpp
+        // (precisa reconstruir a cena, as luzes e os cube maps de sombra).
+        if (L.phase >= Phase::COUNT - 1)
+            L.game_won = true;
     }
 }

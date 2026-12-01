@@ -229,9 +229,14 @@ bool        g_GrabRequest = false;
 // o pedido fica pendente e e tentado de novo a cada quadro, ate caber.
 bool        g_GrabDropPending = false;
 
-// Estado do puzzle da fase (M6): botao, porta e vitoria. Ver level.h.
+// Estado do puzzle da fase (M6): botoes, porta e vitoria. Ver level.h.
 LevelState  g_Level;
 bool        g_RestartRequest = false;   // tecla N
+
+// Troca de fase (M9). Ao vencer a fase 1, a cena inteira e reconstruida para a
+// fase 2 e o cronometro continua de onde parou; so o tempo TOTAL conta no
+// fim. Ver LoadPhase() e o laco principal.
+float       g_PhaseDelay = 0.0f;        // segundos restantes mostrando "fase concluida"
 double      g_GrabNdcX    = 0.0;
 double      g_GrabNdcY    = 0.0;
 PlayerInput g_PlayerInput = { false, false, false, false, false };
@@ -306,6 +311,45 @@ float g_PhysicsAccumulator = 0.0f;
 
 // Número de texturas carregadas pela função LoadTextureImage()
 GLuint g_NumLoadedTextures = 0;
+
+// ---------------------------------------------------------------------------
+// Carrega uma fase (M9): reconstroi a cena inteira, reposiciona as duas luzes
+// (e os cube maps de sombra), reinicia a curva de Bezier, a logica da fase, a
+// mecanica de pegar, o jogador e a camera.
+//
+// "carried" e o tempo somado das fases ja concluidas: o cronometro de uma fase
+// nova comeca em zero, mas o TOTAL mostrado no fim soma as duas.
+//
+// As malhas (g_VirtualScene) e as texturas da GPU NAO sao recarregadas: as
+// duas fases usam o mesmo acervo, so com instancias diferentes.
+// ---------------------------------------------------------------------------
+void LoadPhase(int phase, float carried)
+{
+    BuildScene(g_Instances, phase);
+
+    // As luminarias mudam de lugar de uma fase para a outra (scene.cpp), e a
+    // posicao da luz tem de ser a MESMA no shader e no cube map de sombra.
+    g_Shadow1.position = (g_LampP0 + g_LampP1) * 0.5f;
+    g_Shadow2.position = g_Lamp2Pos;
+
+    BezierInit(g_Bezier, g_BezierInstance);
+    g_Camera.lookat_instance = g_BezierInstance;
+
+    LevelInit(g_Level, phase, carried);
+
+    GrabInit(g_Grab);
+    g_GrabDropPending = false;
+
+    PlayerInit(g_Player, ScenePlayerSpawn(phase));
+    CameraInit(g_Camera, PlayerEyePosition(g_Player), 0.0f, 0.0f);
+    g_Camera.lookat_instance = g_BezierInstance;
+
+    // Tempo de fisica que sobrou da fase anterior nao vale para a nova: sem
+    // isto, os objetos recem-posicionados dariam um passo a mais no primeiro
+    // quadro.
+    g_PhysicsAccumulator = 0.0f;
+    g_PhaseDelay         = 0.0f;
+}
 
 int main(int argc, char* argv[])
 {
@@ -428,20 +472,14 @@ int main(int argc, char* argv[])
     ComputeNormals(&rubikmodel);
     BuildTrianglesAndAddToVirtualScene(&rubikmodel);
 
-    // Monta a lista de instancias da cena (ver scene.cpp).
-    BuildScene(g_Instances);
-
-    // Inicializa jogador, camera em primeira pessoa, mecanica de pegar (M2) e
-    // animacao por curva de Bezier cubica (M3). O jogador nasce perto da
-    // parede -X olhando para +X (yaw = 0), em direcao as caixas e ao vao da
-    // saida elevada.
-    PlayerInit(g_Player, glm::vec3(-4.6f, 0.0f, 0.0f));
-    CameraInit(g_Camera, PlayerEyePosition(g_Player), 0.0f, 0.0f);
-    GrabInit(g_Grab);
+    // Monta a lista de instancias da fase 1 (ver scene.cpp). E preciso ter a
+    // cena montada antes das sombras, para saber onde estao as luminarias.
+    BuildScene(g_Instances, Phase::ONE);
 
     // Sombras onidirecionais, uma por luminaria. Cada uma grava, em seis
     // faces de 90 graus, a distancia ate a primeira superficie em todas as
-    // direcoes ao redor da luz.
+    // direcoes ao redor da luz. Os cube maps sao criados uma unica vez; ao
+    // trocar de fase, so a posicao da luz muda (LoadPhase).
     {
         glm::vec3 lamp1 = (g_LampP0 + g_LampP1) * 0.5f;
 
@@ -456,11 +494,12 @@ int main(int argc, char* argv[])
                ShadowConfig::RESOLUTION, ShadowConfig::RESOLUTION,
                ok1 ? "ok" : "falhou", ok2 ? "ok" : "falhou");
     }
-    BezierInit(g_Bezier, g_BezierInstance);
-    g_Camera.lookat_instance = g_BezierInstance;
 
-    // Guarda a cena inicial para reiniciar a fase (M6).
-    LevelInit(g_Level);
+    // Inicializa a fase 1 inteira: cena, luzes, curva de Bezier cubica (M3),
+    // logica do puzzle (M6), mecanica de pegar (M2), jogador e camera em
+    // primeira pessoa. O jogador nasce perto da parede -X olhando para +X
+    // (yaw = 0), em direcao aos objetos e ao vao da saida elevada.
+    LoadPhase(Phase::ONE, 0.0f);
 
     {
         std::vector<AABB> boxes = BuildSolidAABBs();
@@ -530,16 +569,29 @@ int main(int argc, char* argv[])
             g_RestartRequest  = false;
             g_GrabDropPending = false;
 
-            LevelRestart(g_Level);
-            GrabInit(g_Grab);
-            PlayerInit(g_Player, glm::vec3(-4.6f, 0.0f, 0.0f));
-            CameraInit(g_Camera, PlayerEyePosition(g_Player), 0.0f, 0.0f);
-            g_Camera.lookat_instance = g_BezierInstance;
+            if (g_Level.game_won)
+            {
+                // Jogo terminado: N comeca de novo da fase 1, com o tempo
+                // total zerado.
+                LoadPhase(Phase::ONE, 0.0f);
+            }
+            else
+            {
+                // Durante o jogo, N reinicia a FASE ATUAL: o tempo dela volta
+                // a zero e o das fases ja concluidas continua valendo.
+                LevelRestart(g_Level);
+                GrabInit(g_Grab);
+                BezierInit(g_Bezier, g_BezierInstance);
+                PlayerInit(g_Player, ScenePlayerSpawn(g_Level.phase));
+                CameraInit(g_Camera, PlayerEyePosition(g_Player), 0.0f, 0.0f);
+                g_Camera.lookat_instance = g_BezierInstance;
 
-            // Tempo de fisica que sobrou da fase anterior nao vale para a
-            // nova: sem isto, os objetos recem-reposicionados dariam um
-            // passo a mais (ou a menos) logo no primeiro quadro.
-            g_PhysicsAccumulator = 0.0f;
+                // Tempo de fisica que sobrou da fase anterior nao vale para a
+                // nova: sem isto, os objetos recem-reposicionados dariam um
+                // passo a mais (ou a menos) logo no primeiro quadro.
+                g_PhysicsAccumulator = 0.0f;
+                g_PhaseDelay         = 0.0f;
+            }
         }
 
         // ------------------------------------------------------------------
@@ -800,9 +852,28 @@ int main(int argc, char* argv[])
                 g_PhysicsAccumulator = 0.0f;
         }
 
-        // Logica da fase (M6), por quadro: o botao enxerga as posicoes dos
+        // Logica da fase (M6), por quadro: os botoes enxergam as posicoes dos
         // objetos depois de todos os sub-passos deste quadro.
         LevelUpdate(g_Level, g_Grab.instance, PlayerAABB(g_Player), g_DeltaTime);
+
+        // ------------------------------------------------------------------
+        // Troca de fase (M9). Vencer uma fase que nao e a ultima segura a
+        // tela por PHASE_HOLD segundos (o jogador le o aviso no corredor da
+        // saida) e entao carrega a proxima, levando o tempo ja gasto para o
+        // total.
+        // ------------------------------------------------------------------
+        if (g_Level.won && !g_Level.game_won)
+        {
+            const float PHASE_HOLD = 2.5f;
+
+            if (g_PhaseDelay <= 0.0f)
+                g_PhaseDelay = PHASE_HOLD;
+
+            g_PhaseDelay -= g_DeltaTime;
+
+            if (g_PhaseDelay <= 0.0f)
+                LoadPhase(g_Level.phase + 1, g_Level.carried + g_Level.win_time);
+        }
 
         glm::vec4 camera_position_c = CameraEyePosition(g_Camera);
         glm::mat4 view              = CameraViewMatrix(g_Camera);
@@ -947,26 +1018,76 @@ int main(int argc, char* argv[])
             TextRendering_PrintString(window, buf, -0.98f, 0.90f, 1.0f);
         }
 
-        // Objetivo da fase (M6).
+        // Objetivo da fase e cronometro (M6, duas fases no M9).
         {
-            char goal[160];
-            if (g_Level.won)
-                snprintf(goal, sizeof(goal),
-                         "FASE CONCLUIDA em %.0f s!  [N] jogar de novo",
-                         g_Level.win_time);
-            else if (g_Level.button_active)
-                snprintf(goal, sizeof(goal),
-                         "Porta aberta: suba ate a saida elevada  |  [N] reiniciar");
-            else if (g_Level.button_pressed)
-                snprintf(goal, sizeof(goal),
-                         "O botao precisa de um objeto maior (>= %.1f m de altura)",
-                         Puzzle::MIN_ACTIVATE_HEIGHT);
-            else
-                snprintf(goal, sizeof(goal),
-                         "Objetivo: ponha um objeto grande sobre o botao para abrir a saida");
+            // Quantos botoes da fase estao verdes, para a linha de objetivo.
+            int active = 0;
+            for (size_t k = 0; k < g_Level.buttons.size(); ++k)
+                if (g_Level.buttons[k].active)
+                    ++active;
 
-            float scale = g_Level.won ? 2.0f : 1.0f;
-            TextRendering_PrintString(window, goal, -0.98f, 0.82f, scale);
+            const int total_buttons = (int)g_Level.buttons.size();
+
+            char goal[200];
+
+            if (g_Level.game_won)
+            {
+                snprintf(goal, sizeof(goal), "JOGO CONCLUIDO em %.0f s!",
+                         LevelTotalTime(g_Level));
+                TextRendering_PrintString(window, goal, -0.98f, 0.82f, 2.0f);
+
+                // Detalhe por fase numa linha menor, abaixo do aviso grande.
+                snprintf(goal, sizeof(goal),
+                         "Fase 1: %.0f s  |  fase 2: %.0f s  |  [N] jogar de novo",
+                         g_Level.carried, g_Level.win_time);
+                TextRendering_PrintString(window, goal, -0.98f, 0.72f, 1.0f);
+            }
+            else if (g_Level.won)
+            {
+                snprintf(goal, sizeof(goal),
+                         "FASE %d CONCLUIDA em %.0f s!  Proxima fase...",
+                         g_Level.phase + 1, g_Level.win_time);
+                TextRendering_PrintString(window, goal, -0.98f, 0.82f, 2.0f);
+            }
+            else
+            {
+                if (g_Level.all_active)
+                {
+                    snprintf(goal, sizeof(goal),
+                             "Porta aberta: %s  |  [N] reiniciar a fase",
+                             (g_Level.phase == Phase::TWO)
+                                 ? "suba no plato e entre no vao da saida"
+                                 : "suba ate a saida elevada");
+                }
+                else if (total_buttons > 1)
+                {
+                    // Fase 2: dois botoes, e a folga do plato e a parte dificil.
+                    snprintf(goal, sizeof(goal),
+                             "Botoes verdes: %d de %d  |  embaixo do plato cabe de %.2f a %.2f m",
+                             active, total_buttons,
+                             Puzzle::MIN_ACTIVATE_HEIGHT, Platform::UNDER);
+                }
+                else
+                {
+                    snprintf(goal, sizeof(goal),
+                             "Objetivo: ponha um objeto de %.1f m ou mais sobre o botao",
+                             Puzzle::MIN_ACTIVATE_HEIGHT);
+                }
+
+                TextRendering_PrintString(window, goal, -0.98f, 0.82f, 1.0f);
+            }
+
+            // Cronometro: tempo da fase e tempo total do jogo.
+            if (!g_Level.game_won)
+            {
+                char clock[120];
+                snprintf(clock, sizeof(clock),
+                         "Fase %d de %d  |  fase: %.0f s  |  total: %.0f s",
+                         g_Level.phase + 1, Phase::COUNT,
+                         g_Level.won ? g_Level.win_time : g_Level.elapsed,
+                         LevelTotalTime(g_Level));
+                TextRendering_PrintString(window, clock, -0.98f, 0.74f, 1.0f);
+            }
         }
 
         // Informacoes de estado do jogador e da camera no canto inferior.
