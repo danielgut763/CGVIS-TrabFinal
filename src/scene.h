@@ -69,12 +69,57 @@ Material MakeMaterial(int texture_id, int uv_mode, float uv_scale,
                       int pattern = PATTERN_TEXTURE, float emissive = 0.0f,
                       int shading = SHADING_PHONG);
 
+// Forma fisica de um objeto pegavel (M8: tombar e rolar). Decide quais poses
+// sao estaveis e se o objeto rola.
+enum BodyShape
+{
+    SHAPE_BOX    = 0, // dado, cubo magico, tijolo, coelho: tomba de face em
+                      // face (poses estaveis: algum eixo local na vertical)
+    SHAPE_SPHERE = 1, // bola: qualquer pose e estavel, rola sem deslizar
+    SHAPE_PAWN   = 2  // corpo de revolucao em torno do Y local, com base
+                      // plana em -Y: em pe e estavel; deitado (Y local na
+                      // horizontal) rola em torno do proprio eixo
+};
+
+// Estado de movimento de um objeto pegavel solto (M8, ver physics.h).
+enum MotionState
+{
+    MOTION_REST   = 0, // apoiado, parado (ou dormindo)
+    MOTION_FALL   = 1, // no ar: cai e gira com ang_vel em torno do centro
+    MOTION_TIP    = 2, // tombando: gira em torno de uma aresta do apoio
+    MOTION_SETTLE = 3, // acabou de pousar torto: assentando numa pose estavel
+    MOTION_ROLL   = 4  // rolando sobre o apoio (bola, peao deitado)
+};
+
+// Estado fisico de rotacao (M8). Zerado quando o objeto e pego.
+struct BodyState
+{
+    int       motion  = MOTION_REST;
+    glm::vec3 ang_vel = glm::vec3(0.0f); // velocidade angular em MUNDO, rad/s
+                                         // (direcao = eixo, modulo = rapidez)
+    glm::vec3 pivot   = glm::vec3(0.0f); // TIP: ponto da aresta de apoio (mundo)
+    glm::vec3 axis    = glm::vec3(0.0f); // TIP/SETTLE: eixo unitario em mundo
+    float     angle   = 0.0f;            // TIP: angulo ja girado; SETTLE: angulo que falta
+    float     timer   = 0.0f;            // tempo no estado atual (s)
+    float     sleep   = 0.0f;            // tempo parado; acima de SLEEP_TIME dorme
+    int       support = -1;              // instancia que apoiava no ultimo passo (-1 = nenhuma/cenario)
+};
+
 struct Instance
 {
     std::string mesh;      // chave em g_VirtualScene, ex: "the_cube"
     glm::vec3   pos;       // posicao do CENTRO em coordenadas de mundo
     float       yaw;       // rotacao em torno de Y, em radianos
     glm::vec3   scale;     // escala por eixo (paredes usam escala nao uniforme)
+
+    // Inclinacao do objeto (M8): rotacao aplicada ANTES do yaw, no referencial
+    // do objeto ja girado pelo yaw. Identidade para tudo que nunca tombou.
+    // Model = T * Ry(yaw) * tilt * S. Assim Q/E (yaw) continua girando o
+    // objeto em torno do Y do MUNDO mesmo depois de ele ter tombado.
+    glm::mat4   tilt = glm::mat4(1.0f);
+
+    int         shape = SHAPE_BOX;  // BodyShape (so importa para pegaveis)
+    BodyState   body;
     Material    mat;
 
     bool solid;            // participa dos testes de colisao
@@ -94,13 +139,28 @@ struct Instance
     // exatamente o que interessa para o jogador perceber o tamanho deles.
     bool casts_shadow;
 
-    // Velocidade vertical em m/s dos objetos pegaveis quando estao soltos e
-    // caindo (M6, ver physics.h). Zero quando apoiados ou na mao.
-    float vel_y = 0.0f;
+    // Velocidade em m/s dos objetos pegaveis quando estao soltos (M6/M7, ver
+    // physics.h): queda em Y e deslizamento em XZ quando o objeto perde o
+    // equilibrio. Zero quando apoiado ou na mao.
+    glm::vec3 vel = glm::vec3(0.0f);
 };
 
-// Model matrix da instancia: T * Ry * S, aplicada da direita para a esquerda.
+// Model matrix da instancia: T * Ry(yaw) * tilt * S, aplicada da direita para
+// a esquerda.
 glm::mat4 InstanceModelMatrix(const Instance& inst);
+
+// AABB em mundo usada nos TESTES DE COLISAO da instancia de indice "idx",
+// a partir da bounding box local da malha. E o unico lugar que sabe que a
+// porta e desenhada com 0,10 m de espessura mas colide com os 0,20 m da
+// parede (ver scene.cpp). Tudo que monta lista de caixas (main.cpp,
+// physics.cpp, level.cpp) passa por aqui, para nunca discordar.
+struct AABB;
+AABB InstanceCollisionBox(int idx, const glm::vec3& local_min, const glm::vec3& local_max);
+
+// Mesma coisa para uma copia da instancia em outra posicao (a porta sendo
+// testada antes de se mover, em level.cpp). "idx" diz qual instancia ela e.
+AABB InstanceCollisionBox(const Instance& inst, int idx,
+                          const glm::vec3& local_min, const glm::vec3& local_max);
 
 // Lista global dos objetos desenhados a cada quadro.
 extern std::vector<Instance> g_Instances;
@@ -109,25 +169,43 @@ extern std::vector<Instance> g_Instances;
 // de Bezier cubica (definido em BuildScene).
 extern int g_BezierInstance;
 
-// Indices em g_Instances das pecas do puzzle (M6), definidos em BuildScene.
-extern int g_ButtonInstance;   // botao no piso
-extern int g_DoorInstance;     // porta que fecha a saida elevada
+// Indice em g_Instances da porta que fecha a saida elevada (M6).
+extern int g_DoorInstance;
 
-// Extremos do segmento que representa a luminaria em faixa, definidos em
-// BuildScene.
-//
-// A iluminacao NAO usa uma direcao fixa nem um ponto unico: para cada
-// fragmento ela procura o ponto mais proximo DESTE SEGMENTO. E isso que faz a
-// luz chegar na vertical para quem esta embaixo da faixa e inclinada para
-// quem esta ao lado dela, que e como uma luminaria comprida se comporta de
-// verdade. Com uma luz direcional, todo ponto da sala recebia luz com a mesma
-// inclinacao, inclusive os que estao exatamente sob a luminaria.
+// Pontos de controle da curva de Bezier cubica percorrida pelo objeto
+// decorativo flutuante. Mudam de uma fase para a outra, entao ficam aqui,
+// junto da cena, e BezierInit (bezier.cpp) os le.
+extern glm::vec3 g_BezierP[4];
+
+// ---------------------------------------------------------------------------
+// Botao do puzzle. A fase 1 tem um; a fase 2 (M9) tem dois, e a porta so abre
+// com os dois ativos ao mesmo tempo.
+// ---------------------------------------------------------------------------
+struct ButtonSpec
+{
+    glm::vec3 center;     // centro da placa; y e ignorado (a placa nasce no piso)
+    float     size;       // lado da placa, em metros
+    float     min_height; // altura minima do objeto em cima para ativar
+    // Altura livre acima da placa: 0 quando nao ha nada em cima dela, e a
+    // altura da face de baixo do plato quando ele cobre o botao (fase 2). Com
+    // o plato, o objeto precisa ser alto o bastante para ativar e baixo o
+    // bastante para caber embaixo dele: e esse encaixe que faz o puzzle.
+    float     clearance;
+    int       instance;   // indice da placa em g_Instances
+};
+
+// Botoes da fase atual, preenchidos por BuildScene.
+extern std::vector<ButtonSpec> g_Buttons;
+
+// Extremos da luminaria curta no centro do teto, definidos em BuildScene. A
+// luz 1 e uma fonte PONTUAL no ponto medio entre eles; e essa posicao que o
+// shader e o cube map de sombra usam.
 extern glm::vec3 g_LampP0;
 extern glm::vec3 g_LampP1;
 
 // Posicao da segunda luminaria: o pendente em cone na quina oposta a porta.
-// E uma fonte PONTUAL, com queda mais rapida que a faixa central, e serve de
-// luz de apoio para aquele canto da sala.
+// E um SPOTLIGHT apontado para baixo, com queda mais rapida que a luz
+// central, e serve de luz de apoio para aquele canto da sala.
 extern glm::vec3 g_Lamp2Pos;
 
 // ---------------------------------------------------------------------------
@@ -148,6 +226,39 @@ namespace Room
 }
 
 // ---------------------------------------------------------------------------
+// Fases. A casca da sala e a mesma nas duas; o que muda sao o plato, os
+// botoes, os objetos, as luminarias e a curva de Bezier (ver BuildScene).
+// ---------------------------------------------------------------------------
+namespace Phase
+{
+    const int ONE   = 0; // um botao, varios objetos, esfera flutuante
+    const int TWO   = 1; // plato com botao embaixo + botao distante, coelho flutuante
+    const int COUNT = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Plato da fase 2 (M9): prateleira presa na parede +X logo abaixo do vao da
+// saida, em balanco, sem pes ("uma mesa fixa apenas na parede"). Serve de
+// degrau para alcancar a saida e, ao mesmo tempo, de teto para o botao que
+// fica embaixo dele.
+// ---------------------------------------------------------------------------
+namespace Platform
+{
+    const float TOP       = Room::HEIGHT / 3.0f; // 1,40 m: um terco da parede
+    const float THICKNESS = 0.12f;
+    const float UNDER     = TOP - THICKNESS;     // 1,28 m livres embaixo
+    const float DEPTH     = 1.20f;               // quanto avanca para dentro da sala
+    const float WIDTH     = 2.20f;               // extensao em Z, maior que o vao
+
+    // A face +X encosta em x = HALF_X, a mesma da parede. As duas faces
+    // coincidem, mas apontam para lados OPOSTOS: a da parede e visivel de
+    // dentro da sala e a do plato e descartada pelo backface culling, entao
+    // nao ha z-fighting (o mesmo arranjo do patamar externo da saida).
+    const float X_FAR     = Room::HALF_X;
+    const float X_NEAR    = Room::HALF_X - DEPTH;
+}
+
+// ---------------------------------------------------------------------------
 // Pecas do puzzle da fase (M6), em metros.
 //
 // A ideia, como descrita nas limitacoes do SPEC.md: um objeto grande sobre o
@@ -156,11 +267,10 @@ namespace Room
 // ---------------------------------------------------------------------------
 namespace Puzzle
 {
-    // Botao no piso, a frente da saida. Nao e solido: e uma placa fina que
-    // afunda quando algo esta em cima, sem virar um degrau que travaria o
-    // jogador ao caminhar.
-    const float BUTTON_X      = 4.5f;
-    const float BUTTON_Z      = 0.0f;
+    // Botao no piso. Nao e solido: e uma placa fina que afunda quando algo
+    // esta em cima, sem virar um degrau que travaria o jogador ao caminhar.
+    // A POSICAO de cada botao e definida por fase, em BuildScene (g_Buttons);
+    // aqui ficam so as medidas da placa, iguais em todos eles.
     const float BUTTON_SIZE   = 1.0f;   // lado da placa
     const float BUTTON_UP_H   = 0.05f;  // altura solto
     const float BUTTON_DOWN_H = 0.008f; // altura apertado
@@ -188,7 +298,12 @@ namespace Puzzle
 void SceneWorldBounds(glm::vec3* out_min, glm::vec3* out_max);
 
 // Preenche a lista com piso, teto, as quatro paredes (a de +X dividida em
-// tres pedacos para deixar o vao da saida) e os objetos da fase.
-void BuildScene(std::vector<Instance>& out);
+// tres pedacos para deixar o vao da saida) e os objetos da fase pedida
+// (Phase::ONE ou Phase::TWO). Define tambem g_DoorInstance, g_Buttons,
+// g_BezierInstance, g_BezierP e a posicao das duas luminarias.
+void BuildScene(std::vector<Instance>& out, int phase = Phase::ONE);
+
+// Onde os pes do jogador nascem em cada fase.
+glm::vec3 ScenePlayerSpawn(int phase);
 
 #endif // SCENE_H

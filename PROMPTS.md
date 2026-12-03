@@ -402,3 +402,152 @@ execute the m7
 
 **O que foi aproveitado:** <preencher após revisão — o que foi mantido, o que
 foi corrigido à mão e por quê>
+
+
+### 2026-11-15 — Revisão pós-M7: equilíbrio dos objetos, pilha, limpeza e textura nos emissivos
+
+**Commit:** `<preencher com o hash>`
+
+**Arquivos gerados/alterados por IA:** `src/collisions.h`, `src/collisions.cpp`,
+`src/physics.h`, `src/physics.cpp`, `src/level.cpp`, `src/scene.h`,
+`src/scene.cpp`, `src/grab.h`, `src/grab.cpp`, `src/main.cpp`,
+`src/shader_fragment.glsl`
+
+**Prompt:**
+
+```
+m7 feito pelo dani
+faz um double check em todo o projeto.
+aponta melhorias e possívels correções. Cita aqui tudo depois da análise. Não cria nada, por hora, nem modifica nada
+[...]
+4) textura nos emissivos e um quarto teste de intersecção, se sobrar tempo; (5) os ajustes de código do M7 (override da porta em função única, velocidade herdada na pilha, comentários velhos).
+
+revisa, altera, testa. Segue também uma correção na imagem em anexo, onde o cubo deveria cair, mas ficou em cima, cadê o ponto de equilíbrio dos objetos. Se eu colocar um peão na mesma posição ele deveria cair, rolar no chão... mas ele só fica de pé. Vamos pensar em ajustar
+```
+
+**Ferramenta:** Claude (Anthropic)
+
+**Resumo do que foi gerado:**
+
+- Equilíbrio (`physics.cpp`, `SupportFootprint` em `collisions.cpp`): um
+  objeto apoiado só fica parado se a projeção do centro da sua AABB cair
+  dentro da área de apoio (união das regiões de contato com as caixas na
+  altura de apoio). Se não cai, ele acelera horizontalmente para o lado em
+  que está pendurado (4 m/s², até 1,6 m/s), com o deslocamento resolvido por
+  `ResolveAABBMovement`, até perder o contato e cair. Objeto apoiado sobre
+  dois outros com o centro no vão entre eles continua em pé. Tombamento com
+  rotação não foi implementado: toda a cena assume rotação só em Y.
+- Pilha: `FindSupportHeight` passou a devolver o índice do apoio; o objeto de
+  cima herda a velocidade vertical de um apoio que está caindo, em vez de
+  zerar e ficar um passo atrás (folga de 4,5 cm durante a queda caiu a zero).
+- `InstanceCollisionBox` em `scene.cpp` é o único lugar que sabe que a porta
+  colide com a espessura inteira da parede; `main.cpp`, `physics.cpp` e
+  `level.cpp` passaram a usá-la (antes o ajuste estava copiado nos três).
+- `Instance::vel_y` virou `glm::vec3 vel`; campo morto `GrabState::r0`
+  removido; comentários antigos de "luz única"/"luz em segmento" em
+  `main.cpp` e `scene.h` reescritos.
+- Quarto teste de intersecção: `RaySphere` (quadrática analítica) em
+  `collisions.cpp`. Clicar na esfera da curva de Bézier, que não é sólida e
+  não entra na lista de AABBs, leva a câmera look-at até ela, com uma parede
+  na frente tendo prioridade.
+- Emissivos (luminárias e painel da saída) recebem textura procedural de
+  difusor: grade de 5 cm em coordenadas de mundo, linhas a 40% da intensidade
+  para aparecerem apesar da saturação.
+
+**Validação:** compilação de todos os `.cpp`; shaders compilados e linkados
+em WebGL2; teste de lógica sem janela: cubo com centro 3,6 cm fora da borda
+de um dado de 1,5 m desliza e chega ao chão em 0,98 s; com o centro 3,6 cm
+para dentro, fica; peão apoiado como ponte sobre dois cubos fica; pilha solta
+no ar desce unida; objeto deslizando para na parede (z = -4,500); puzzle
+completo continua resolvível; raio×esfera confere com o valor analítico.
+
+**O que foi aproveitado:** <preencher após revisão>
+
+
+### 2026-11-20 — M8: tombar sobre a aresta, rolar (bola e peão), passo fixo da física e colisão por varredura
+
+**Commit:** `bfe6e78`
+
+**Arquivos gerados/alterados por IA:** `src/rigid.h`, `src/rigid.cpp`,
+`src/tip.h`, `src/tip.cpp`, `src/roll.h`, `src/roll.cpp`, `src/physics.h`,
+`src/physics.cpp`, `src/scene.h`, `src/scene.cpp`, `src/grab.h`,
+`src/grab.cpp`, `src/level.cpp`, `src/collisions.h`, `src/collisions.cpp`,
+`src/main.cpp`, `src/shader_fragment.glsl`, `CMakeLists.txt`,
+`Makefile.macOS`, `test/*`, `tools/check.sh`, `PROMPTS.md`
+
+**Prompt:**
+
+```
+Qual o plano para implementar uma mecânica de roll ao invés de deslizar?
+E para aprimorar a colisão
+```
+
+```
+Isso é funcionalidade extra. Vamos tentar implementar
+Depois, caso dê errado, altero apenas o readme. Por hora, vamos implementar essas mecânicas, não preenche nada dos MDs, só depois que eu testar.
+Faz um plano temp de execução e implementa. Objetos que rolam são os que tem rolam na vida real (bola, peão etc), os dados, cubos não rolam (só se cairem de quina, eles tombam para o lado)
+/goal implementa essas funções
+```
+
+```
+antes de continuar, para cada tarefa, cria um agente para implementar em paralelo, conversem e testem cada etapa entre si
+```
+
+```
+Tentar novamente
+```
+
+(o último prompt foi enviado depois de a sessão parar por limite de uso; os
+agentes foram retomados do ponto em que estavam)
+
+**Ferramenta:** Claude (Anthropic), com cinco agentes em paralelo, cada um em
+uma cópia própria do projeto e com arquivos exclusivos, coordenados por um
+quadro compartilhado de mensagens.
+
+**Resumo do que foi gerado:**
+
+- Orientação completa dos objetos pegáveis (`rigid.cpp`): a Model matrix
+  passou a ser `T * Ry(yaw) * tilt * S`. Rotação em torno de eixo qualquer
+  (Rodrigues) escrita à mão, ortonormalização (Gram-Schmidt), rotação em
+  torno do centro e em torno de uma reta (a aresta de apoio), poses estáveis
+  por forma (caixa: uma das 24 orientações do cubo; peão: em pé ou deitado;
+  bola: qualquer) e caixa de colisão por forma (AABB pelos 8 cantos para
+  caixas, centro ± raio para a bola, cilindro exato para o peão).
+- Tombar (`tip.cpp`): quando o centro de massa passa da borda do apoio, o
+  objeto gira em torno da aresta como corpo rígido
+  (`I_pivô · α = m g · braço`, com Steiner para a inércia), solta da aresta
+  quando a face de baixo se separa (`ω² h ≥ g cos θ`, 51 a 57 graus), gira no
+  ar com a velocidade angular que tinha e assenta numa face estável. Se o
+  giro bateria numa parede, outro objeto ou o jogador, o objeto fica escorado
+  até o obstáculo sair.
+- Rolar (`roll.cpp`): só a bola e o peão deitado rolam, sem deslizar
+  (ângulo = distância / raio). O peão deitado descreve um arco de cone,
+  porque a base é mais larga que a cabeça (raio do arco de ~0,64 m, derivado
+  por semelhança de triângulos a partir de `pawn.obj`). Atrito de rolamento,
+  quique na parede com perda e conservação do momento angular no pouso.
+- `physics.cpp` reescrito como máquina de estados por objeto (REST, FALL,
+  TIP, SETTLE, ROLL) com sono, despenetração lateral e movimento vertical
+  para cima também varrido. As constantes `ENABLE_TIPPING` e
+  `ENABLE_ROLLING` em `physics.h` desligam as duas mecânicas e voltam ao
+  deslizamento do M7.
+- Passo fixo da física de 1/240 s com acumulador em `main.cpp`, para o
+  resultado não depender do FPS; a colisão por eixo varre todo o intervalo
+  percorrido (nada atravessa parede ou porta nem a 20 m/s) e passou a tratar
+  caixa que já começa levemente interpenetrando.
+- Bola pegável nova na cena; ao soltar, o objeto herda a velocidade da mão
+  (média exponencial, limitada a 2 m/s); estado de movimento do objeto
+  mostrado no HUD da câmera look-at.
+- Testes sem janela em `test/` (`t_a1`, `t_a2`, `t_a3`, `t_b1`, `t_m8` e a
+  regressão do M7 em `t_base`), rodados por `tools/check.sh`.
+
+**Validação:** todos os testes passaram na integração final: `t_a1` 605 ok,
+`t_a3` 164 ok, `t_a2` com 96 de 96 casos de tombo sem NaN e penetração máxima
+de 0,1 mm, `t_b1` sem atravessar parede a 20 m/s, `t_m8` com 0 cenários
+falhando com as mecânicas ligadas e desligadas (desligadas, os números são
+os do M7). O caso do cubo de 0,36 m com o centro 3,6 cm fora da borda do dado
+de 1,5 m tomba, solta aos ~52 graus e assenta numa face no chão em ~1,4 s; com
+o centro 3,6 cm dentro, fica. Resultado idêntico a 30, 60 e 144 FPS. O
+`main.cpp` só foi checado por compilação: não havia janela OpenGL no ambiente
+da IA, então o comportamento visual não foi visto por ela.
+
+**O que foi aproveitado:** <preencher após revisão>

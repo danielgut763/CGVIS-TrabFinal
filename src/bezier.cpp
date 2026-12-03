@@ -46,10 +46,13 @@ void BezierInit(BezierState& b, int instance_index)
     // Trajetoria tridimensional em "S" na metade superior da sala, visivel
     // logo a frente da posicao inicial do jogador e acima da area de
     // caminhada para funcionar como objeto flutuante decorativo (SPEC.md).
-    b.p0 = glm::vec3(-4.2f, 2.6f, -3.2f);
-    b.p1 = glm::vec3( 1.5f, 3.6f, -1.6f);
-    b.p2 = glm::vec3(-1.5f, 2.0f,  1.6f);
-    b.p3 = glm::vec3( 4.2f, 3.0f,  3.2f);
+    // Os quatro pontos de controle vem da fase construida (g_BezierP, em
+    // scene.cpp): cada fase tem a sua trajetoria, desviando do que ela
+    // acrescenta a sala (na fase 2, o plato e o vao da saida).
+    b.p0 = g_BezierP[0];
+    b.p1 = g_BezierP[1];
+    b.p2 = g_BezierP[2];
+    b.p3 = g_BezierP[3];
 
     b.t             = 0.0f;
     b.direction     = 1.0f;
