@@ -77,6 +77,7 @@ uniform sampler2D TextureImage1;
 uniform sampler2D TextureImage2;
 uniform sampler2D TextureImage3;
 uniform sampler2D TextureImage4;
+uniform sampler2D TextureImage5;
 
 // --- Shadow mapping onidirecional ---
 //
@@ -99,7 +100,8 @@ vec3 SampleTexture(vec2 uv)
     if (tex_id == 1) return texture(TextureImage1, uv).rgb;
     if (tex_id == 2) return texture(TextureImage2, uv).rgb;
     if (tex_id == 3) return texture(TextureImage3, uv).rgb;
-    return texture(TextureImage4, uv).rgb;
+    if (tex_id == 4) return texture(TextureImage4, uv).rgb;
+    return texture(TextureImage5, uv).rgb;
 }
 
 // ---------------------------------------------------------------------------

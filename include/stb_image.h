@@ -1,3 +1,7 @@
+/* FONTE: stb_image v2.15, de Sean Barrett (http://nothings.org/stb_image.h),
+ * dominio publico (Unlicense) / MIT, distribuido junto ao codigo base da
+ * disciplina INF01047 (UFRGS). Usado para carregar as imagens de textura.
+ */
 /* stb_image - v2.15 - public domain image loader - http://nothings.org/stb_image.h
                                      no warranty implied; use at your own risk
 

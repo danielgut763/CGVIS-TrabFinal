@@ -1,3 +1,8 @@
+/* FONTE: freetype-gl, de Nicolas P. Rougier
+ * (https://github.com/rougier/freetype-gl), licenca BSD de 2 clausulas,
+ * distribuido junto ao codigo base da disciplina INF01047 (UFRGS).
+ * Contem o atlas da fonte DejaVu usado na renderizacao de texto do HUD.
+ */
 /* ============================================================================
  * Freetype GL - A C OpenGL Freetype engine
  * Platform:    Any

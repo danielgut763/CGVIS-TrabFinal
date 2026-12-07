@@ -586,6 +586,33 @@ static void BuildPhaseTwo(std::vector<Instance>& out)
         out.push_back(die);
     }
 
+    // --- boneco da fotogrametria, no canto +X/-Z (M10) ---
+    {
+        // Unico objeto da cena que vem de digitalizacao: malha reconstruida no
+        // Meshroom a partir de fotos de um boneco, com a textura vinda do
+        // atlas da propria reconstrucao (TextureImage5).
+        //
+        // Fica no canto oposto ao pendente, longe do plato (z de -1,1 a 1,1),
+        // do botao A e do dado, mas e um objeto como os outros: pode ser
+        // pego, escalado e usado no puzzle. Virado para o meio da sala
+        // (a malha nasce olhando para +X, dai o yaw negativo).
+        const float mario_h = 0.45f;
+        Instance mario;
+        mario.mesh         = "the_mario";
+        mario.pos          = glm::vec3(5.2f, mario_h*0.5f, -3.7f);
+        mario.yaw          = -2.5f;
+        mario.scale        = glm::vec3(mario_h);
+        mario.mat          = MakeMaterial(5, UV_OBJ, 1.0f, 0.12f, 18.0f,
+                                          PATTERN_TEXTURE, 0.0f, SHADING_PHONG);
+        mario.solid        = true;
+        mario.grabbable    = true;
+        mario.casts_shadow = true;
+        // Boneco, nao corpo de revolucao: tomba e fica deitado, mas nao rola
+        // (SHAPE_PAWN o faria rolar em torno do eixo quando deitado).
+        mario.shape        = SHAPE_BOX;
+        out.push_back(mario);
+    }
+
     // --- coelho flutuando na curva de Bezier, no lugar da esfera ---
     {
         const float bunny_s = 0.22f;

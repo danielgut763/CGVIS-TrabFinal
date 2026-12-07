@@ -8,6 +8,7 @@ bool GetMeshLocalBBox(const std::string& m, glm::vec3* a, glm::vec3* b)
     if (m == "the_pawn")   { lo = glm::vec3(-0.335f, -0.5f, -0.335f);   hi = -lo; }
     if (m == "the_bunny")  { lo = glm::vec3(-1.0f, -0.991f, -0.775f);   hi = -lo; }
     if (m == "the_sphere") { lo = glm::vec3(-1.0f);                     hi = glm::vec3(1.0f); }
+    if (m == "the_mario")  { lo = glm::vec3(-0.283f, -0.5f, -0.312f);   hi = -lo; }
     if (a) *a = lo;
     if (b) *b = hi;
     return true;

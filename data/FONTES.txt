@@ -15,3 +15,19 @@ Modelos e texturas autorais gerados para o projeto (dominio publico / autoria pr
 - data/die_diff.jpg: atlas de textura das 6 faces do dado (faces opostas somando 7)
 - data/rubik_diff.jpg: atlas de textura das 6 faces do cubo magico 3x3x3
 - data/pawn_wood_diff.jpg: textura de madeira torneada sem costura para o peao
+
+Assets digitalizados pela dupla (fotogrametria propria):
+- data/mario.obj, data/mario_diff.jpg: reconstrucao fotogrametrica feita pela
+  dupla com o Meshroom / AliceVision (https://alicevision.org/, licenca MPLv2),
+  a partir de fotos de um boneco colecionavel de propriedade de um dos
+  integrantes. A malha e o atlas de textura sao saida da propria reconstrucao;
+  depois a malha foi limpa, simplificada e normalizada, e os dois atlas de
+  4096x4096 foram unidos em uma textura de 2048x1024. O personagem retratado e
+  marca registrada da Nintendo Co., Ltd.; aparece aqui sem fins comerciais,
+  apenas como objeto de cena em trabalho academico.
+
+FONTE do codigo pronto (bibliotecas e codigo base da disciplina): identificada
+por comentarios com a palavra FONTE nos proprios arquivos fonte -- ver o
+cabecalho de src/main.cpp, src/glad.c, src/textrendering.cpp, src/correcao.cpp,
+src/stb_image.cpp, src/tiny_obj_loader.cpp, include/matrices.h, include/utils.h,
+include/stb_image.h, include/tiny_obj_loader.h e include/dejavufont.h.

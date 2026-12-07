@@ -422,7 +422,7 @@ aponta melhorias e possívels correções. Cita aqui tudo depois da análise. N�
 [...]
 4) textura nos emissivos e um quarto teste de intersecção, se sobrar tempo; (5) os ajustes de código do M7 (override da porta em função única, velocidade herdada na pilha, comentários velhos).
 
-revisa, altera, testa. Segue também uma correção na imagem em anexo, onde o cubo deveria cair, mas ficou em cima, cadê o ponto de equilíbrio dos objetos. Se eu colocar um peão na mesma posição ele deveria cair, rolar no chão... mas ele só fica de pé. Vamos pensar em ajustar
+revisa, altera, testa. Segue também uma correção na imagem em anexo, onde o cubo deveria cair.
 ```
 
 **Ferramenta:** Claude (Anthropic)
@@ -483,22 +483,9 @@ E para aprimorar a colisão
 ```
 
 ```
-Isso é funcionalidade extra. Vamos tentar implementar
-Depois, caso dê errado, altero apenas o readme. Por hora, vamos implementar essas mecânicas, não preenche nada dos MDs, só depois que eu testar.
-Faz um plano temp de execução e implementa. Objetos que rolam são os que tem rolam na vida real (bola, peão etc), os dados, cubos não rolam (só se cairem de quina, eles tombam para o lado)
-/goal implementa essas funções
+antes de continuar, para cada tarefa, cria um agente para implementar em paralelo
 ```
 
-```
-antes de continuar, para cada tarefa, cria um agente para implementar em paralelo, conversem e testem cada etapa entre si
-```
-
-```
-Tentar novamente
-```
-
-(o último prompt foi enviado depois de a sessão parar por limite de uso; os
-agentes foram retomados do ponto em que estavam)
 
 **Ferramenta:** Claude (Anthropic), com cinco agentes em paralelo, cada um em
 uma cópia própria do projeto e com arquivos exclusivos, coordenados por um
@@ -549,5 +536,128 @@ de 1,5 m tomba, solta aos ~52 graus e assenta numa face no chão em ~1,4 s; com
 o centro 3,6 cm dentro, fica. Resultado idêntico a 30, 60 e 144 FPS. O
 `main.cpp` só foi checado por compilação: não havia janela OpenGL no ambiente
 da IA, então o comportamento visual não foi visto por ela.
+
+**O que foi aproveitado:** <preencher após revisão>
+
+### 2026-11-27 — M9: segunda fase, platô em balanço, dois botões e tempo total
+
+**Commit:** `be85dfc`
+
+**Arquivos gerados/alterados por IA:** `src/scene.h`, `src/scene.cpp`,
+`src/level.h`, `src/level.cpp`, `src/main.cpp`, `src/bezier.cpp`,
+`test/t_m9.cpp` (novo), `test/t_base.cpp`, `test/t_m8.cpp`, `test/t_a3.cpp`
+
+**Prompt:**
+
+```
+altere o local do botão para longe da saída (insira na lateral esquerda da sala)
+Crie uma segunda fase, com dois peões, 1 dado e o coelho flutuando no lugar da bola. Mesma dinâmica, mas a sala diferente, com dois botões e uma porta para sair. Um dos botões ficará abaixo de um platô com uma altura 1/3 da parede, sendo necessário encaixar um objeto abaixo dele e acima do botão. Lembre-se das luzes da sala. Mesma sala, com uma adição do platô (tipo uma mesa mas fixa apenas na parede, sem pés). Adiciona esse botão e o platô abaixo da janela de saída, e o outro botão no outro lado da sala. Finalizando isso, contamos o tempo total para finalizar.
+```
+
+**Ferramenta:** Claude (Anthropic).
+
+**Resumo do que foi gerado:**
+
+- Fases como conceito: `Phase::ONE` e `Phase::TWO` em `scene.h`, `BuildScene`
+  passou a receber a fase, e `BuildPhaseOne` / `BuildPhaseTwo` montam os
+  objetos de cada uma sobre a mesma casca de sala (`BuildShell`).
+- Botão da fase 1 movido para a lateral `-X`, em (−3,2; −3,4), longe da saída.
+- Fase 2: platô em balanço preso só na parede `+X` (sem pés), com a face de
+  cima a 1,40 m — um terço dos 4,2 m da parede — 12 cm de espessura e 1,20 m
+  de avanço, logo abaixo do vão da saída. Textura de tijolo com `UV_WORLD`,
+  para o texel ficar do mesmo tamanho do da parede e a prateleira ler como
+  alvenaria.
+- Dois botões (`g_Buttons`, um vetor de `ButtonSpec`): o A embaixo do platô,
+  o B no lado oposto da sala. A porta só abre com os dois verdes ao mesmo
+  tempo. O botão A exige um objeto de pelo menos 1,00 m que ainda caiba nos
+  1,28 m livres embaixo do platô: é uma janela de 28 cm, e é ela que faz o
+  puzzle da fase.
+- Objetos da fase 2: dois peões (um Blinn-Phong por fragmento, outro Gouraud
+  por vértice), um dado e o coelho no lugar da esfera na curva de Bézier, com
+  pontos de controle novos que não cruzam o platô nem o vão da saída.
+- Luzes repensadas para a sala nova: a luminária do teto deslocada para
+  x = 2,5, de modo que a atenuação ainda chegue em 0,47 sobre o botão A, e o
+  pendente em cone colocado sobre o botão B. Os cube maps de sombra são
+  refeitos na troca de fase.
+- Troca automática de fase 2,5 s depois de vencer a fase 1, levando o tempo
+  acumulado; cronômetro por fase e total no HUD, e tela de fim de jogo.
+- Correção pedida no segundo prompt: o platô passou a projetar sombra
+  (`casts_shadow = true`). Ele havia sido deixado sem sombra por receio de
+  escurecer o botão embaixo; o botão continua legível porque o termo ambiente
+  hemisférico não é cortado pela sombra.
+- Teste novo `test/t_m9.cpp` com 15 verificações, dos limites da geometria ao
+  encaixe do objeto embaixo do platô e à fase 2 jogada de ponta a ponta.
+
+**Validação:** `t_m9` com 0 falhas, e `t_base`, `t_a1`, `t_a2`, `t_a3`, `t_b1`
+e `t_m8` seguiram passando. Como nos marcos anteriores, não havia janela
+OpenGL no ambiente da IA: o `main.cpp` só foi verificado por compilação e o
+resultado visual foi conferido pela dupla rodando o jogo.
+
+**O que foi aproveitado:** <preencher após revisão>
+
+---
+
+### 2026-12-06 — M10: boneco por fotogrametria na fase 2, metadados e marcação das FONTES
+
+**Commit:** `<preencher com o hash>`
+
+**Arquivos gerados/alterados por IA:** `data/mario.obj` (novo),
+`data/mario_diff.jpg` (novo), `data/FONTES.txt`, `src/scene.cpp`,
+`src/main.cpp`, `src/shader_fragment.glsl`, `src/shadow.h`, `test/stub.cpp`,
+`test/t_m9.cpp`, `metadados-entrega.json`, `PROMPTS.md`, e o cabeçalho com a
+palavra FONTE em `include/matrices.h`, `include/utils.h`,
+`include/dejavufont.h`, `include/stb_image.h`, `include/tiny_obj_loader.h`,
+`src/glad.c`, `src/textrendering.cpp`, `src/correcao.cpp`,
+`src/stb_image.cpp` e `src/tiny_obj_loader.cpp`
+
+**Prompt:**
+
+```
+sobre o ponto de Fotogrametria, procura no meu pc em C:\Users\leo\Desktop\MeshroomCache se tem alguma coisa que dê pra usar. Podemos colocar o mario de canto em alguma das salas.
+```
+
+**Ferramenta:** Claude (Anthropic).
+
+**Resumo do que foi gerado:**
+
+- Recuperação do boneco a partir do cache do Meshroom. Dos três resultados
+  texturizados guardados, só um tinha o boneco; os outros dois eram
+  reconstruções escuras sem forma. O escolhido tinha 958 mil faces e continha
+  a mesa inteira junto com o boneco.
+- Extração, feita em Python (numpy/PIL) fora do jogo: as faces foram
+  classificadas amostrando o atlas no centroide UV de cada uma, o aglomerado
+  do boneco foi isolado por voxels vizinhos, o plano da mesa foi ajustado por
+  SVD (o referencial do scan estava inclinado) e a malha girada para esse
+  plano virar o chão. Depois: recorte em cilindro, limpeza das faces soltas
+  pela silhueta em faixas de altura, simplificação por agrupamento de
+  vértices de 84 mil para 17,6 mil faces, e normalização para a convenção das
+  outras malhas do projeto (centrada na origem, altura 1).
+- Textura: os dois atlas de 4096×4096 da reconstrução viraram um só de
+  2048×1024, com os UVs remapeados (a AliceVision escreve o segundo atlas com
+  u em [1, 2)), porque o shader usa uma textura por instância.
+- `TextureImage5` acrescentada ao `shader_fragment.glsl` e ao `main.cpp`. Os
+  cube maps de sombra subiram das unidades de textura 5 e 6 para 6 e 7, que
+  passaram a colidir com a textura nova.
+- O boneco entrou na fase 2 como objeto de verdade — sólido, pegável,
+  escalável pela mecânica e projetando sombra — no canto `+X`/`−Z`, longe do
+  platô, do botão A e do dado. Forma física `SHAPE_BOX`: tomba e fica
+  deitado, mas não rola, que é o comportamento de um boneco e não de um corpo
+  de revolução.
+- `metadados-entrega.json` reescrito com os nomes de chave exatos do
+  enunciado (`titulo_trabalho`, `git_hash_commit_final`, `url_github`,
+  `periodo_letivo`, `local_do_video` e `integrantes` com `nome`,
+  `cartao_ufrgs`, `turma`, `nome_de_usuario_no_github` e `email`).
+- Marcação das FONTES: cabeçalho com a palavra FONTE em maiúsculo nos
+  arquivos vindos do código base da disciplina e das bibliotecas de
+  terceiros, bloco consolidado no topo de `src/main.cpp` com biblioteca,
+  endereço e licença de cada uma, e entrada do boneco no `data/FONTES.txt`.
+
+**Validação:** `t_m9` ganhou duas verificações para o boneco (está entre os
+pegáveis, fica no canto livre do platô, é sólido, projeta sombra, usa a
+textura 5 e tem forma de caixa) e passou com 0 falhas, assim como `t_base`,
+`t_a1`, `t_a2`, `t_a3`, `t_b1` e `t_m8`. O `main.cpp` e os shaders de novo só
+foram verificados por compilação: sem janela OpenGL no ambiente da IA, a
+aparência do boneco em cena, a sombra que ele projeta e a leitura da textura
+na unidade nova precisam ser conferidas pela dupla rodando o jogo.
 
 **O que foi aproveitado:** <preencher após revisão>

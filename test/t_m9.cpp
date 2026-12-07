@@ -309,13 +309,15 @@ static void CaseB()
           two ? g_Buttons[1].center.x : 0.0f, two ? g_Buttons[1].center.z : 0.0f,
           (int)opposite);
 
-    // Acervo: dois peoes, um dado e o coelho flutuante (nao pegavel).
-    int pawns = 0, dice = 0;
+    // Acervo: dois peoes, um dado, o boneco da fotogrametria (M10) e o coelho
+    // flutuante (nao pegavel).
+    int pawns = 0, dice = 0, marios = 0;
     for (size_t i = 0; i < g_Instances.size(); ++i)
         if (g_Instances[i].grabbable)
         {
-            if (g_Instances[i].mesh == "the_pawn") ++pawns;
-            if (g_Instances[i].mesh == "the_die")  ++dice;
+            if (g_Instances[i].mesh == "the_pawn")  ++pawns;
+            if (g_Instances[i].mesh == "the_die")   ++dice;
+            if (g_Instances[i].mesh == "the_mario") ++marios;
         }
 
     bool bunny_floats = g_BezierInstance >= 0
@@ -323,9 +325,29 @@ static void CaseB()
                      && !g_Instances[g_BezierInstance].grabbable
                      && !g_Instances[g_BezierInstance].solid;
 
-    Check("b3", pawns == 2 && dice == 1 && CountGrabbable() == 3 && bunny_floats,
-          "%d peoes + %d dado = %d pegaveis; coelho na curva de Bezier (instancia %d) flutuando e nao pegavel=%d",
-          pawns, dice, CountGrabbable(), g_BezierInstance, (int)bunny_floats);
+    Check("b3", pawns == 2 && dice == 1 && marios == 1 && CountGrabbable() == 4 && bunny_floats,
+          "%d peoes + %d dado + %d boneco = %d pegaveis; coelho na curva de Bezier (instancia %d) flutuando e nao pegavel=%d",
+          pawns, dice, marios, CountGrabbable(), g_BezierInstance, (int)bunny_floats);
+
+    // O boneco e o unico asset digitalizado: fica num canto livre da sala,
+    // com a textura do proprio atlas da reconstrucao e projetando sombra.
+    bool mario_ok = false;
+    for (size_t i = 0; i < g_Instances.size(); ++i)
+    {
+        const Instance& m = g_Instances[i];
+        if (m.mesh != "the_mario")
+            continue;
+        bool corner = m.pos.x > Room::HALF_X - 1.5f && m.pos.z < -Room::HALF_Z + 1.5f;
+        bool clear_of_platform = m.pos.z < -Platform::WIDTH*0.5f - 0.5f;
+        mario_ok = corner && clear_of_platform && m.solid && m.casts_shadow
+                && m.mat.pattern == PATTERN_TEXTURE && m.mat.texture_id == 5
+                && m.shape == SHAPE_BOX;
+        Check("b3b", mario_ok,
+              "boneco em (%.2f, %.2f, %.2f) no canto=%d, livre do plato=%d, solido=%d, "
+              "projeta sombra=%d, textura %d, forma %d",
+              m.pos.x, m.pos.y, m.pos.z, (int)corner, (int)clear_of_platform,
+              (int)m.solid, (int)m.casts_shadow, m.mat.texture_id, m.shape);
+    }
 
     // Luzes: as duas luminarias existem e cada botao fica no alcance de uma
     // delas (atenuacao da luz 1 = 1/(1 + 0,1 d + 0,025 d^2); o cone da luz 2

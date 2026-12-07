@@ -42,9 +42,12 @@ namespace ShadowConfig
     const float NEAR_PLANE = -0.02f;
 
     // Unidades de textura dos dois cube maps. As imagens da cena ocupam
-    // 0, 1, 2...; deixamos folga.
-    const int TEXTURE_UNIT_1 = 5;
-    const int TEXTURE_UNIT_2 = 6;
+    // 0, 1, 2...; deixamos folga. Com a textura do boneco (M10) as imagens
+    // passaram a ir ate a unidade 5, entao os cube maps subiram para 6 e 7:
+    // duas unidades de textura nao podem coincidir, ou o cube map seria lido
+    // como sampler2D e a sombra sairia errada.
+    const int TEXTURE_UNIT_1 = 6;
+    const int TEXTURE_UNIT_2 = 7;
 }
 
 struct PointShadow

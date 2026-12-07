@@ -1,3 +1,11 @@
+// FONTE: codigo base da disciplina INF01047 (Computacao Grafica e
+// Visualizacao I), Prof. Eduardo Gastal, Instituto de Informatica da
+// UFRGS -- repositorio cgvis-base-trabalho-final e laboratorios da
+// disciplina. Uso academico autorizado pelo enunciado do trabalho.
+// Este arquivo traz as funcoes de matriz Model, View e Projection usadas
+// pelo trabalho. O enunciado proibe bibliotecas prontas de camera e
+// transformacao, entao nenhuma funcao equivalente da GLM foi utilizada.
+
 #ifndef _MATRICES_H
 #define _MATRICES_H
 

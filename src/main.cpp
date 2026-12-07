@@ -7,6 +7,32 @@
 //
 //     CÓDIGO BASE PARA O TRABALHO FINAL
 //
+// ---------------------------------------------------------------------------
+// FONTE do código pronto utilizado neste arquivo e no restante do projeto:
+//
+//  - Este arquivo PARTE do código base da disciplina INF01047 (repositório
+//    cgvis-base-trabalho-final, Prof. Eduardo Gastal, Instituto de
+//    Informática da UFRGS) e dos laboratórios. Permanecem do original a
+//    estrutura de inicialização de GLFW/GLAD, os callbacks de janela, as
+//    funções ObjModel, BuildTrianglesAndAddToVirtualScene, ComputeNormals,
+//    LoadShader, LoadTextureImage, PrintObjModelInfo e TextRendering_*.
+//    Toda a lógica do jogo (cena, câmera, colisão, física, puzzle, sombras,
+//    perspectiva forçada) foi escrita pela dupla nos demais arquivos de src/.
+//
+//  - FONTE das bibliotecas de terceiros, todas distribuídas junto ao código
+//    base da disciplina:
+//      GLFW 3.x        https://www.glfw.org/            licença zlib/libpng
+//      GLAD 0.1.13a0   https://glad.dav1d.de/           domínio público / MIT
+//      GLM 0.9.9       https://github.com/g-truc/glm    licença MIT
+//      stb_image 2.15  http://nothings.org/stb_image.h  domínio público / MIT
+//      tinyobjloader   https://github.com/tinyobjloader/tinyobjloader   MIT
+//      freetype-gl     https://github.com/rougier/freetype-gl  BSD 2 cláusulas
+//    Da GLM são usados apenas os TIPOS (vec3, vec4, mat4). Nenhuma função de
+//    câmera ou de transformação da GLM é utilizada: matriz Model, View e
+//    Projection saem de include/matrices.h, como exige o enunciado.
+//
+//  - FONTE dos modelos 3D e das texturas: ver data/FONTES.txt.
+// ---------------------------------------------------------------------------
 
 // Arquivos "headers" padrões de C podem ser incluídos em um
 // programa C++, sendo necessário somente adicionar o caractere
@@ -434,6 +460,7 @@ int main(int argc, char* argv[])
     LoadTextureImage("../../data/die_diff.jpg");                 // TextureImage2 (atlas 6 faces do dado)
     LoadTextureImage("../../data/rubik_diff.jpg");               // TextureImage3 (atlas 6 faces do cubo magico)
     LoadTextureImage("../../data/pawn_wood_diff.jpg");           // TextureImage4 (madeira torneada do peao)
+    LoadTextureImage("../../data/mario_diff.jpg");               // TextureImage5 (atlas da fotogrametria do boneco)
 
     // Construímos a representação de objetos geométricos através de malhas de triângulos
     ObjModel spheremodel("../../data/sphere.obj");
@@ -471,6 +498,13 @@ int main(int argc, char* argv[])
     ObjModel rubikmodel("../../data/rubik.obj");
     ComputeNormals(&rubikmodel);
     BuildTrianglesAndAddToVirtualScene(&rubikmodel);
+
+    // Boneco reconstruido por fotogrametria (M10), o unico asset da cena que
+    // vem de digitalizacao e nao de modelagem procedural. A malha ja chega
+    // centrada na origem e com altura 1, como as demais.
+    ObjModel mariomodel("../../data/mario.obj");
+    ComputeNormals(&mariomodel);
+    BuildTrianglesAndAddToVirtualScene(&mariomodel);
 
     // Monta a lista de instancias da fase 1 (ver scene.cpp). E preciso ter a
     // cena montada antes das sombras, para saber onde estao as luminarias.
@@ -1404,6 +1438,7 @@ void LoadShadersFromFiles()
     glUniform1i(glGetUniformLocation(g_GpuProgramID, "TextureImage2"), 2);
     glUniform1i(glGetUniformLocation(g_GpuProgramID, "TextureImage3"), 3);
     glUniform1i(glGetUniformLocation(g_GpuProgramID, "TextureImage4"), 4);
+    glUniform1i(glGetUniformLocation(g_GpuProgramID, "TextureImage5"), 5);
     glUniform1i(glGetUniformLocation(g_GpuProgramID, "ShadowCube1"),
                 ShadowConfig::TEXTURE_UNIT_1);
     glUniform1i(glGetUniformLocation(g_GpuProgramID, "ShadowCube2"),

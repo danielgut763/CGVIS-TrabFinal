@@ -1,3 +1,8 @@
+/* FONTE: tinyobjloader, de Syoyo Fujita
+ * (https://github.com/tinyobjloader/tinyobjloader), licenca MIT,
+ * distribuido junto ao codigo base da disciplina INF01047 (UFRGS).
+ * Usado para ler os arquivos .obj de data/.
+ */
 /*
 The MIT License (MIT)
 

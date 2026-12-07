@@ -1,13 +1,23 @@
 {
-  "titulo": "Infraliminal",
+  "titulo_trabalho": "Infraliminal",
+  "git_hash_commit_final": "PREENCHER_COM_O_HASH_DO_COMMIT_FINAL_APOS_O_PUSH",
+  "url_github": "https://github.com/danielgut763/CGVIS-TrabFinal",
+  "periodo_letivo": "2026/2",
+  "local_do_video": "PREENCHER_COM_A_URL_DO_VIDEO_DE_3_A_5_MINUTOS",
   "integrantes": [
     {
       "nome": "Daniel Gutschwager",
-      "cartao": "00315708"
+      "cartao_ufrgs": "00315708",
+      "turma": "PREENCHER_TURMA",
+      "nome_de_usuario_no_github": "danielgut763",
+      "email": "daniel.gutschwagwr@gmail.com"
     },
     {
       "nome": "Leonardo Leites",
-      "cartao": "00338804"
+      "cartao_ufrgs": "00338804",
+      "turma": "PREENCHER_TURMA",
+      "nome_de_usuario_no_github": "Leonardo-Leites",
+      "email": "leoleites2002@gmail.com"
     }
   ],
   "video_referencia": {
@@ -15,6 +25,5 @@
     "timestamp_inicial": "13:30",
     "timestamp_final": "14:30"
   },
-  "video_apresentacao": "PREENCHER_COM_LINK_DO_VIDEO_DE_3_A_5_MINUTOS",
-  "funcionalidade_extra": "Shadow mapping onidirecional (Point Shadow Cube Maps com PCF e Normal Offset Bias) e Ray Picking com perspectiva forcada."
+  "funcionalidade_extra": "Shadow mapping onidirecional (point shadow cube maps com PCF e normal offset bias) e ray picking com perspectiva forcada."
 }

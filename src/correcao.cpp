@@ -1,3 +1,9 @@
+// FONTE: codigo base da disciplina INF01047 (Computacao Grafica e
+// Visualizacao I), Prof. Eduardo Gastal, Instituto de Informatica da
+// UFRGS -- repositorio cgvis-base-trabalho-final e laboratorios da
+// disciplina. Uso academico autorizado pelo enunciado do trabalho.
+// Hook de correcao automatizada dos laboratorios; mantido sem alteracoes.
+
 #include <cstdlib>
 #include <GLFW/glfw3.h>
 

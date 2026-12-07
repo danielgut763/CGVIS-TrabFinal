@@ -1,3 +1,8 @@
+// FONTE: codigo base da disciplina INF01047 (Computacao Grafica e
+// Visualizacao I), Prof. Eduardo Gastal, Instituto de Informatica da
+// UFRGS -- repositorio cgvis-base-trabalho-final e laboratorios da
+// disciplina. Uso academico autorizado pelo enunciado do trabalho.
+// O proprio arquivo ja creditava as duas origens citadas abaixo.
 // Based on http://hamelot.io/visualization/opengl-text-without-any-external-libraries/
 //   and on https://github.com/rougier/freetype-gl
 #include <string>
