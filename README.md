@@ -36,6 +36,8 @@ Utilizamos IA para nos auxiliar na criação de um plano de implementação que 
 
 O principal ganho na utilização de IA pela dupla foi sem dúvidas de tempo. Não haveria uma entrega de tal qualidade com o tempo necessário sem o uso das ferramentas. Além disso a implementação da mecânica principal (picking com perspectiva) foi essencial o uso da ferramenta. Desde a fase de implementação e implantação a IA foi utilizada pela dupla, tendo desempenhado um papel importante no desenvolvimento do trabalho.
 
+Houve dois pontos apenas que causaram um pouco de retrabalho da dupla no uso da IA. O primeiro foi que, durante a execução dos planos de implementação, um dos agentes acabou preenchendo o Readme, mesmo sem ordem e a convenção adotada no plano fosse sem edição na spec e readme. E outro ponto foram as sombras da fase 2, onde o platô saiu sem a sombra aplicada.
+
 O registro completo do uso de ferramentas de IA generativa e dos respectivos prompts encontra-se em [`PROMPTS.md`](PROMPTS.md).
 
 ## 5. Imagens do funcionamento da aplicação
@@ -120,8 +122,6 @@ Depois vá para a pasta e execute:
 .\bin\Debug\main.exe
 .\main.exe
 ```
-
-**Nota:** o executável carrega shaders e modelos usando caminhos relativos (`../../src/` e `../../data/`), portanto deve ser executado a partir do diretório `bin/Debug/`, `bin/Release/` ou `bin/Linux/` (o que já é feito automaticamente pelo alvo `run` e pela configuração do VSCode em `.vscode/launch.json`).
 
 ## 8. Arquivos extras
 
