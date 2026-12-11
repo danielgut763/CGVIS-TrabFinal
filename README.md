@@ -11,8 +11,27 @@ Reimplementação de uma fase de puzzle em primeira pessoa inspirada no jogo *Su
 
 ### Contribuições da Dupla
 
-- **Daniel Gutschwager**: Especificação inicial, câmera livre em primeira pessoa e câmera *look-at* (`src/camera.*`), movimentação e física do jogador com colisão resolvida por eixo (`src/player.*`, `src/collisions.*`), animação por curva de Bézier cúbica (`src/bezier.*`), modelagem/geração dos *assets* complexos (peão por revolução, dado, cubo mágico e texturas em atlas) e interpolação de Gouraud vs. Phong (`src/shader_vertex.glsl`, `src/shader_fragment.glsl`).
-- **Leonardo Leites**: Especificação inicial, arquitetura de cena baseada em instâncias e texturas procedurais (`src/scene.*`), mecânica de *picking* por raio e perspectiva forçada com recuo de volume (`src/grab.*`), *shadow mapping* onidirecional por *cube map* com PCF (`src/shadow.*`, `src/shader_shadow_*.glsl`), gravidade dos objetos soltos (`src/physics.*`), lógica do puzzle da fase — botão, porta deslizante e condição de vitória (`src/level.*`) — e acabamento geral (`src/main.cpp`).
+- **Daniel Gutschwager**:
+- Regras e movimentação do personagem/mundo(M1): Controles básicos como andar no WASD, camera de primeira pessoa com controle via mouse, colisão implementada no colisions.cp e gravidade via Euler semi implicito(nova velocidade usada para atualizar a posição) 
+
+- Curva de Bezier e segunda câmera(M3): Implementação do movimento tridimensional via Bezier, camera look-at que orbita um objeto ou ponto fixo, algumas melhorias no picking
+
+- Assets e Luz(M5): Peao pelo Blender, Cubo e Dado via fotos como textura, Boneco por fotogramatura; luz por Blinn-Phong
+
+- Bug Fixes(M7): Ultimos ajustes de correção de bugs, texturas bugando quando esticadas, colisão travando ao andar e alterar tamanho
+
+
+
+
+- **Leonardo Leites**: 
+- Especificação inicial(M0):Ideialização do que seria a ideia do projeot e desenvolvimento do prompt chute inicial 
+
+-Mecanica principal do jogo(M2): Raio de ação de picking do mouse, "carregar" objetos, alterar escala baseado na distancia, rotação do objeto e colisão dos objetos
+
+-Sombra(M4): implementação por Shadow mapping omnidirecional(fontes de luz espalhando luz para todas as direções e partir disso são calculadas as sombras)
+
+-A Fase(M6): Desenho principal do puzzle da fase, condição de vitoria  e ajuste de dificuldade
+
 
 > O registro completo do uso de ferramentas de IA generativa e dos respectivos prompts encontra-se em [`PROMPTS.md`](PROMPTS.md). As fontes e licenças dos modelos e texturas estão documentadas em [`data/FONTES.txt`](data/FONTES.txt).
 

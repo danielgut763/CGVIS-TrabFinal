@@ -224,7 +224,7 @@ apresentação forte.
 | **M4 — Sombras** | 05–15/11 | FBO de profundidade; View/Projection da luz com `matrices.h`; comparação no fragment shader; bias contra acne; PCF 3×3; frustum da luz acompanhando o objeto escalado |
 | **M5 — Assets e luz** | 16–23/11 | Peão por revolução no Blender; cubo e dado com as fotos como textura; boneco CC0; Blinn-Phong completo; um objeto em Gouraud; instâncias |
 | **M6 — A fase** | 24/11–01/12 | Desenho do puzzle: empilhar, subir, botão, saída elevada, condição de vitória; ajuste de dificuldade |
-| **M7 — Acabamento** | 02–07/12 | Caça a bug: z-fighting, textura esticada, colisão travando, flickering; `README.md`; vídeo de 3 a 5 min; `metadados-entrega.json` |
+| **M7 — Acabamento** | 02–07/12 | Caça a bug: z-fighting, textura esticada, colisão travando, flickering; |
 
 Folga real: cerca de 4 dias. Realista, mas não sobra para refazer nada grande.
 
