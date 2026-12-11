@@ -360,7 +360,7 @@ Shaders compilados e linkados em WebGL2.
 
 **Arquivos gerados/alterados por IA:** `src/scene.h`, `src/grab.cpp`,
 `src/physics.cpp`, `src/level.cpp`, `src/main.cpp`,
-`src/shader_fragment.glsl`, `Makefile.macOS`, `README.md`,
+`src/shader_fragment.glsl`, `Makefile.macOS`,
 `metadados-entrega.json`, `PROMPTS.md`
 
 **Prompt:**
@@ -397,7 +397,7 @@ execute the m7
   suavização com `smoothstep` das faixas diagonais da porta contra *flickering*,
   rodapé acompanhando o piso elevado do corredor externo e friso colorido na
   borda do botão.
-- Preenchimento do `README.md`, `metadados-entrega.json` e atualização de
+- Preenchimento do `metadados-entrega.json` e atualização de
   `Makefile.macOS`.
 
 **O que foi aproveitado:** <preencher após revisão — o que foi mantido, o que
